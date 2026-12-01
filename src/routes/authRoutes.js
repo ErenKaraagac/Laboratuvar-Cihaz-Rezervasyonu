@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const router = express.Router();
 const db = require('../config/db');
+const { tokenDogrula } = require('../middleware/authMiddleware');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'bmb315_lab_rezervasyon_gizli_anahtar_2026';
 
@@ -84,7 +85,6 @@ router.post('/login', async (req, res) => {
 
     const temizEmail = email.trim().toLowerCase();
 
-    // Kullanıcıyı veritabanında bul
     const [satirlar] = await db.query(
       'SELECT id, ad_soyad, email, sifre_hash, rol, bolum FROM arastirmacilar WHERE email = ?',
       [temizEmail]
@@ -99,7 +99,6 @@ router.post('/login', async (req, res) => {
 
     const kullanici = satirlar[0];
 
-    // Girilen şifre ile hash'i karşılaştır
     const sifreDogruMu = await bcrypt.compare(sifre, kullanici.sifre_hash);
     if (!sifreDogruMu) {
       return res.status(401).json({
@@ -108,7 +107,6 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    // 24 saat geçerli JWT token oluştur
     const token = jwt.sign(
       {
         id: kullanici.id,
@@ -137,6 +135,35 @@ router.post('/login', async (req, res) => {
     res.status(500).json({
       basarili: false,
       mesaj: 'Giriş işlemi sırasında sunucu hatası oluştu.',
+      hata: error.message
+    });
+  }
+});
+
+// 3. Giriş yapmış kullanıcının kendi profil bilgisi (GET /api/auth/me - Korumalı Rota)
+router.get('/me', tokenDogrula, async (req, res) => {
+  try {
+    const [satirlar] = await db.query(
+      'SELECT id, ad_soyad, email, rol, bolum, olusturma_tarihi FROM arastirmacilar WHERE id = ?',
+      [req.kullanici.id]
+    );
+
+    if (satirlar.length === 0) {
+      return res.status(404).json({
+        basarili: false,
+        mesaj: 'Kullanıcı bulunamadı.'
+      });
+    }
+
+    res.json({
+      basarili: true,
+      kullanici: satirlar[0]
+    });
+  } catch (error) {
+    console.error('Profil getirme hatası:', error.message);
+    res.status(500).json({
+      basarili: false,
+      mesaj: 'Profil bilgileri alınırken sunucu hatası oluştu.',
       hata: error.message
     });
   }
