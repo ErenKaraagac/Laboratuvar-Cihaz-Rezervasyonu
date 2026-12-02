@@ -1,10 +1,19 @@
 document.addEventListener('DOMContentLoaded', () => {
+  oturumuKontrolEt();
   laboratuvarlariYukle();
   cihazlariYukle();
 
   const filtreSelect = document.getElementById('laboratuvar-filtre');
   filtreSelect.addEventListener('change', (e) => {
     cihazlariYukle(e.target.value);
+  });
+
+  document.getElementById('login-form').addEventListener('submit', girisFormuGonder);
+  document.getElementById('register-form').addEventListener('submit', kayitFormuGonder);
+
+  // Modal arka planına tıklayınca kapat
+  document.getElementById('auth-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'auth-modal') modalKapat();
   });
 });
 
@@ -15,6 +24,170 @@ function metinTemizle(metin) {
   return div.innerHTML;
 }
 
+// --- Oturum & Token Yönetimi ---
+function tokenGetir() {
+  return localStorage.getItem('lab_token');
+}
+
+function kullaniciGetir() {
+  const veri = localStorage.getItem('lab_kullanici');
+  return veri ? JSON.parse(veri) : null;
+}
+
+function oturumKaydet(token, kullanici) {
+  localStorage.setItem('lab_token', token);
+  localStorage.setItem('lab_kullanici', JSON.stringify(kullanici));
+  navbarGuncelle();
+}
+
+function cikisYap() {
+  localStorage.removeItem('lab_token');
+  localStorage.removeItem('lab_kullanici');
+  navbarGuncelle();
+}
+
+function navbarGuncelle() {
+  const authNav = document.getElementById('auth-nav');
+  const kullanici = kullaniciGetir();
+
+  if (kullanici && tokenGetir()) {
+    authNav.innerHTML = `
+      <span class="user-badge">Merhaba, ${metinTemizle(kullanici.ad_soyad)}</span>
+      <button type="button" class="btn-nav-outline" onclick="cikisYap()">Çıkış Yap</button>
+    `;
+  } else {
+    authNav.innerHTML = `
+      <button type="button" class="btn-nav-outline" onclick="modalAc('login')">Giriş Yap</button>
+      <button type="button" class="btn-nav-solid" onclick="modalAc('register')">Kayıt Ol</button>
+    `;
+  }
+}
+
+async function oturumuKontrolEt() {
+  navbarGuncelle();
+  const token = tokenGetir();
+  if (!token) return;
+
+  try {
+    const yanit = await fetch('/api/auth/me', {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const sonuc = await yanit.json();
+
+    if (yanit.ok && sonuc.basarili) {
+      localStorage.setItem('lab_kullanici', JSON.stringify(sonuc.kullanici));
+      navbarGuncelle();
+    } else {
+      cikisYap();
+    }
+  } catch (error) {
+    console.error('Oturum doğrulama hatası:', error);
+  }
+}
+
+// --- Modal İşlemleri ---
+function modalAc(sekme = 'login') {
+  document.getElementById('auth-modal').classList.remove('hidden');
+  sekmeDegistir(sekme);
+}
+
+function modalKapat() {
+  document.getElementById('auth-modal').classList.add('hidden');
+  mesajGizle();
+}
+
+function sekmeDegistir(sekme) {
+  mesajGizle();
+  const loginForm = document.getElementById('login-form');
+  const registerForm = document.getElementById('register-form');
+  const tabLogin = document.getElementById('tab-login');
+  const tabRegister = document.getElementById('tab-register');
+
+  if (sekme === 'login') {
+    loginForm.classList.remove('hidden');
+    registerForm.classList.add('hidden');
+    tabLogin.classList.add('active');
+    tabRegister.classList.remove('active');
+  } else {
+    loginForm.classList.add('hidden');
+    registerForm.classList.remove('hidden');
+    tabLogin.classList.remove('active');
+    tabRegister.classList.add('active');
+  }
+}
+
+function mesajGoster(metin, tip = 'error') {
+  const kutu = document.getElementById('auth-mesaj');
+  kutu.textContent = metin;
+  kutu.className = `auth-alert ${tip}`;
+}
+
+function mesajGizle() {
+  const kutu = document.getElementById('auth-mesaj');
+  kutu.className = 'auth-alert hidden';
+  kutu.textContent = '';
+}
+
+async function girisFormuGonder(e) {
+  e.preventDefault();
+  mesajGizle();
+
+  const email = document.getElementById('login-email').value;
+  const sifre = document.getElementById('login-sifre').value;
+
+  try {
+    const yanit = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, sifre })
+    });
+    const sonuc = await yanit.json();
+
+    if (!yanit.ok || !sonuc.basarili) {
+      mesajGoster(sonuc.mesaj || 'Giriş yapılamadı.', 'error');
+      return;
+    }
+
+    oturumKaydet(sonuc.token, sonuc.kullanici);
+    e.target.reset();
+    modalKapat();
+  } catch (error) {
+    mesajGoster('Sunucuya bağlanılamadı.', 'error');
+  }
+}
+
+async function kayitFormuGonder(e) {
+  e.preventDefault();
+  mesajGizle();
+
+  const ad_soyad = document.getElementById('reg-ad').value;
+  const email = document.getElementById('reg-email').value;
+  const bolum = document.getElementById('reg-bolum').value;
+  const sifre = document.getElementById('reg-sifre').value;
+
+  try {
+    const yanit = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ad_soyad, email, bolum, sifre })
+    });
+    const sonuc = await yanit.json();
+
+    if (!yanit.ok || !sonuc.basarili) {
+      mesajGoster(sonuc.mesaj || 'Kayıt oluşturulamadı.', 'error');
+      return;
+    }
+
+    e.target.reset();
+    sekmeDegistir('login');
+    document.getElementById('login-email').value = email;
+    mesajGoster('Kayıt başarılı! Şimdi şifrenizle giriş yapabilirsiniz.', 'success');
+  } catch (error) {
+    mesajGoster('Sunucuya bağlanılamadı.', 'error');
+  }
+}
+
+// --- Laboratuvar ve Cihaz Listeleme ---
 function durumBilgisiGetir(durum) {
   switch (durum) {
     case 'musait':
@@ -40,7 +213,6 @@ async function laboratuvarlariYukle() {
       throw new Error(sonuc.mesaj || 'Laboratuvar verileri alınamadı.');
     }
 
-    // Açılır filtre menüsünü doldur
     sonuc.veriler.forEach((lab) => {
       const option = document.createElement('option');
       option.value = lab.id;
@@ -48,7 +220,6 @@ async function laboratuvarlariYukle() {
       filtreSelect.appendChild(option);
     });
 
-    // Alt bölümdeki laboratuvar kartlarını bas
     labListeAlani.innerHTML = sonuc.veriler
       .map(
         (lab) => `
