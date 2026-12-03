@@ -5,6 +5,7 @@ const db = require('./src/config/db');
 const cihazRoutes = require('./src/routes/cihazRoutes');
 const laboratuvarRoutes = require('./src/routes/laboratuvarRoutes');
 const authRoutes = require('./src/routes/authRoutes');
+const rezervasyonRoutes = require('./src/routes/rezervasyonRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -16,6 +17,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api/cihazlar', cihazRoutes);
 app.use('/api/laboratuvarlar', laboratuvarRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/rezervasyonlar', rezervasyonRoutes);
 
 // Veritabanı bağlantı testi rotası
 app.get('/api/db-test', async (req, res) => {
