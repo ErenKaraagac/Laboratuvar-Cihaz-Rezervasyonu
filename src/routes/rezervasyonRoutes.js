@@ -9,13 +9,12 @@ function mysqlDatetimeFormatla(tarih) {
   return `${tarih.getFullYear()}-${pad(tarih.getMonth() + 1)}-${pad(tarih.getDate())} ${pad(tarih.getHours())}:${pad(tarih.getMinutes())}:${pad(tarih.getSeconds())}`;
 }
 
-// Yeni rezervasyon oluştur (POST /api/rezervasyonlar - Korumalı Rota)
+// 1. Yeni rezervasyon oluştur (POST /api/rezervasyonlar - Korumalı Rota)
 router.post('/', tokenDogrula, async (req, res) => {
   try {
     const { cihaz_id, baslangic_zamani, bitis_zamani, amac } = req.body;
     const arastirmaciId = req.kullanici.id;
 
-    // 1. Zorunlu alan kontrolü
     if (!cihaz_id || !baslangic_zamani || !bitis_zamani) {
       return res.status(400).json({
         basarili: false,
@@ -23,7 +22,6 @@ router.post('/', tokenDogrula, async (req, res) => {
       });
     }
 
-    // 2. Tarih geçerliliği ve mantık kontrolü
     const baslangic = new Date(baslangic_zamani);
     const bitis = new Date(bitis_zamani);
 
@@ -51,7 +49,6 @@ router.post('/', tokenDogrula, async (req, res) => {
     const baslangicStr = mysqlDatetimeFormatla(baslangic);
     const bitisStr = mysqlDatetimeFormatla(bitis);
 
-    // 3. Cihaz var mı ve rezervasyona müsait mi kontrol et
     const [cihazlar] = await db.query(
       'SELECT id, ad, durum FROM cihazlar WHERE id = ?',
       [cihaz_id]
@@ -72,8 +69,6 @@ router.post('/', tokenDogrula, async (req, res) => {
       });
     }
 
-    // 4. Aynı cihaz ve zaman aralığında çakışan aktif rezervasyon var mı kontrol et
-    // İki aralığın çakışma koşulu: MevcutBaşlangıç < YeniBitiş VE MevcutBitiş > YeniBaşlangıç
     const [cakisanlar] = await db.query(
       `SELECT id, baslangic_zamani, bitis_zamani, durum
        FROM rezervasyonlar
@@ -92,7 +87,6 @@ router.post('/', tokenDogrula, async (req, res) => {
       });
     }
 
-    // 5. Çakışma yoksa rezervasyonu veritabanına kaydet
     const [sonuc] = await db.query(
       `INSERT INTO rezervasyonlar (arastirmaci_id, cihaz_id, baslangic_zamani, bitis_zamani, amac)
        VALUES (?, ?, ?, ?, ?)`,
@@ -118,6 +112,116 @@ router.post('/', tokenDogrula, async (req, res) => {
     res.status(500).json({
       basarili: false,
       mesaj: 'Rezervasyon oluşturulurken sunucu hatası oluştu.',
+      hata: error.message
+    });
+  }
+});
+
+// 2. Giriş yapan araştırmacının kendi rezervasyonlarını listele (GET /api/rezervasyonlar/benim)
+router.get('/benim', tokenDogrula, async (req, res) => {
+  try {
+    const sql = `
+      SELECT 
+        r.id,
+        r.cihaz_id,
+        c.ad AS cihaz_adi,
+        c.model AS cihaz_model,
+        c.seri_no AS cihaz_seri_no,
+        l.ad AS laboratuvar_adi,
+        l.konum AS laboratuvar_konumu,
+        r.baslangic_zamani,
+        r.bitis_zamani,
+        r.amac,
+        r.durum,
+        r.olusturma_tarihi
+      FROM rezervasyonlar r
+      INNER JOIN cihazlar c ON r.cihaz_id = c.id
+      LEFT JOIN laboratuvarlar l ON c.laboratuvar_id = l.id
+      WHERE r.arastirmaci_id = ?
+      ORDER BY r.baslangic_zamani DESC
+    `;
+
+    const [rezervasyonlar] = await db.query(sql, [req.kullanici.id]);
+
+    res.json({
+      basarili: true,
+      toplam: rezervasyonlar.length,
+      veriler: rezervasyonlar
+    });
+  } catch (error) {
+    console.error('Kullanıcı rezervasyonları listelenirken hata:', error.message);
+    res.status(500).json({
+      basarili: false,
+      mesaj: 'Rezervasyonlar getirilirken sunucu hatası oluştu.',
+      hata: error.message
+    });
+  }
+});
+
+// 3. Rezervasyon iptal et (PATCH /api/rezervasyonlar/:id/iptal)
+router.patch('/:id/iptal', tokenDogrula, async (req, res) => {
+  try {
+    const rezervasyonId = Number(req.params.id);
+
+    if (!Number.isInteger(rezervasyonId) || rezervasyonId <= 0) {
+      return res.status(400).json({
+        basarili: false,
+        mesaj: 'Geçersiz rezervasyon numarası.'
+      });
+    }
+
+    const [satirlar] = await db.query(
+      'SELECT id, arastirmaci_id, durum FROM rezervasyonlar WHERE id = ?',
+      [rezervasyonId]
+    );
+
+    if (satirlar.length === 0) {
+      return res.status(404).json({
+        basarili: false,
+        mesaj: 'İptal edilecek rezervasyon bulunamadı.'
+      });
+    }
+
+    const rezervasyon = satirlar[0];
+
+    // Sadece rezervasyon sahibi veya admin iptal edebilir
+    if (rezervasyon.arastirmaci_id !== req.kullanici.id && req.kullanici.rol !== 'admin') {
+      return res.status(403).json({
+        basarili: false,
+        mesaj: 'Yalnızca kendi oluşturduğunuz rezervasyonları iptal edebilirsiniz.'
+      });
+    }
+
+    if (rezervasyon.durum === 'iptal') {
+      return res.status(400).json({
+        basarili: false,
+        mesaj: 'Bu rezervasyon zaten iptal edilmiş.'
+      });
+    }
+
+    if (rezervasyon.durum === 'tamamlandi') {
+      return res.status(400).json({
+        basarili: false,
+        mesaj: 'Tamamlanmış bir rezervasyon iptal edilemez.'
+      });
+    }
+
+    await db.query(
+      "UPDATE rezervasyonlar SET durum = 'iptal' WHERE id = ?",
+      [rezervasyonId]
+    );
+
+    res.json({
+      basarili: true,
+      mesaj: 'Rezervasyon başarıyla iptal edildi.',
+      rezervasyon_id: rezervasyonId,
+      durum: 'iptal'
+    });
+  } catch (error) {
+    console.error('Rezervasyon iptal hatası:', error.message);
+    res.status(500).json({
+      basarili: false,
+      mesaj: 'Rezervasyon iptal edilirken sunucu hatası oluştu.',
       hata: error.message
     });
   }
