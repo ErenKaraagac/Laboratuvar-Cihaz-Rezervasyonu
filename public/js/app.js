@@ -1,3 +1,5 @@
+let yuklenenCihazlar = [];
+
 document.addEventListener('DOMContentLoaded', () => {
   oturumuKontrolEt();
   laboratuvarlariYukle();
@@ -10,10 +12,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('login-form').addEventListener('submit', girisFormuGonder);
   document.getElementById('register-form').addEventListener('submit', kayitFormuGonder);
+  document.getElementById('rezervasyon-form').addEventListener('submit', rezervasyonFormuGonder);
 
-  // Modal arka planına tıklayınca kapat
+  // Başlangıç saati değiştiğinde bitiş saatinin minimum değerini güncelle
+  document.getElementById('rez-baslangic').addEventListener('change', (e) => {
+    const bitisInput = document.getElementById('rez-bitis');
+    bitisInput.min = e.target.value;
+    if (bitisInput.value && bitisInput.value <= e.target.value) {
+      bitisInput.value = '';
+    }
+  });
+
+  // Modal arka planlarına tıklayınca kapat
   document.getElementById('auth-modal').addEventListener('click', (e) => {
     if (e.target.id === 'auth-modal') modalKapat();
+  });
+
+  document.getElementById('rezervasyon-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'rezervasyon-modal') rezervasyonModalKapat();
   });
 });
 
@@ -22,6 +38,11 @@ function metinTemizle(metin) {
   const div = document.createElement('div');
   div.textContent = metin;
   return div.innerHTML;
+}
+
+function yerelDatetimeInputFormatla(tarih) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${tarih.getFullYear()}-${pad(tarih.getMonth() + 1)}-${pad(tarih.getDate())}T${pad(tarih.getHours())}:${pad(tarih.getMinutes())}`;
 }
 
 // --- Oturum & Token Yönetimi ---
@@ -85,7 +106,7 @@ async function oturumuKontrolEt() {
   }
 }
 
-// --- Modal İşlemleri ---
+// --- Giriş / Kayıt Modal İşlemleri ---
 function modalAc(sekme = 'login') {
   document.getElementById('auth-modal').classList.remove('hidden');
   sekmeDegistir(sekme);
@@ -187,6 +208,132 @@ async function kayitFormuGonder(e) {
   }
 }
 
+// --- Rezervasyon Modal İşlemleri ---
+function rezervasyonMesajGoster(metin, tip = 'error') {
+  const kutu = document.getElementById('rez-mesaj');
+  kutu.textContent = metin;
+  kutu.className = `auth-alert ${tip}`;
+}
+
+function rezervasyonMesajGizle() {
+  const kutu = document.getElementById('rez-mesaj');
+  kutu.className = 'auth-alert hidden';
+  kutu.textContent = '';
+}
+
+function rezervasyonModalAc(cihazId) {
+  // Giriş yapılmamışsa önce giriş modalını aç
+  if (!tokenGetir()) {
+    modalAc('login');
+    mesajGoster('Rezervasyon oluşturmak için önce giriş yapmalısınız.', 'error');
+    return;
+  }
+
+  const cihaz = yuklenenCihazlar.find((c) => c.id === cihazId);
+  if (!cihaz) return;
+
+  rezervasyonMesajGizle();
+  document.getElementById('rezervasyon-form').reset();
+  document.getElementById('rez-cihaz-id').value = cihaz.id;
+
+  document.getElementById('rez-cihaz-bilgi').innerHTML = `
+    <strong>${metinTemizle(cihaz.ad)}</strong>
+    <small>${metinTemizle(cihaz.model)} • ${metinTemizle(cihaz.laboratuvar_adi)}</small>
+  `;
+
+  // Varsayılan tarih-saat aralığını bir sonraki tam saatten itibaren 2 saat olarak ayarla
+  const simdi = new Date();
+  const varsayilanBaslangic = new Date(simdi.getTime() + 60 * 60 * 1000);
+  varsayilanBaslangic.setMinutes(0, 0, 0);
+  const varsayilanBitis = new Date(varsayilanBaslangic.getTime() + 2 * 60 * 60 * 1000);
+
+  const minDeger = yerelDatetimeInputFormatla(simdi);
+  const baslangicInput = document.getElementById('rez-baslangic');
+  const bitisInput = document.getElementById('rez-bitis');
+
+  baslangicInput.min = minDeger;
+  baslangicInput.value = yerelDatetimeInputFormatla(varsayilanBaslangic);
+  bitisInput.min = baslangicInput.value;
+  bitisInput.value = yerelDatetimeInputFormatla(varsayilanBitis);
+
+  document.getElementById('rezervasyon-modal').classList.remove('hidden');
+}
+
+function rezervasyonModalKapat() {
+  document.getElementById('rezervasyon-modal').classList.add('hidden');
+  rezervasyonMesajGizle();
+}
+
+async function rezervasyonFormuGonder(e) {
+  e.preventDefault();
+  rezervasyonMesajGizle();
+
+  const token = tokenGetir();
+  if (!token) {
+    rezervasyonModalKapat();
+    modalAc('login');
+    mesajGoster('Oturumunuz sonlanmış. Lütfen tekrar giriş yapın.', 'error');
+    return;
+  }
+
+  const cihaz_id = Number(document.getElementById('rez-cihaz-id').value);
+  const baslangic_zamani = document.getElementById('rez-baslangic').value;
+  const bitis_zamani = document.getElementById('rez-bitis').value;
+  const amac = document.getElementById('rez-amac').value;
+
+  if (new Date(bitis_zamani) <= new Date(baslangic_zamani)) {
+    rezervasyonMesajGoster('Bitiş zamanı, başlangıç zamanından sonra olmalıdır.', 'error');
+    return;
+  }
+
+  const submitBtn = document.getElementById('rez-submit-btn');
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Oluşturuluyor...';
+
+  try {
+    const yanit = await fetch('/api/rezervasyonlar', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        cihaz_id,
+        baslangic_zamani,
+        bitis_zamani,
+        amac
+      })
+    });
+
+    const sonuc = await yanit.json();
+
+    if (yanit.status === 401) {
+      cikisYap();
+      rezervasyonModalKapat();
+      modalAc('login');
+      mesajGoster(sonuc.mesaj || 'Oturum süreniz doldu, tekrar giriş yapın.', 'error');
+      return;
+    }
+
+    if (!yanit.ok || !sonuc.basarili) {
+      rezervasyonMesajGoster(sonuc.mesaj || 'Rezervasyon oluşturulamadı.', 'error');
+      return;
+    }
+
+    rezervasyonMesajGoster(sonuc.mesaj, 'success');
+    e.target.reset();
+
+    setTimeout(() => {
+      rezervasyonModalKapat();
+    }, 1500);
+  } catch (error) {
+    rezervasyonMesajGoster('Sunucuya bağlanılamadı.', 'error');
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Rezervasyonu Onayla';
+  }
+}
+
 // --- Laboratuvar ve Cihaz Listeleme ---
 function durumBilgisiGetir(durum) {
   switch (durum) {
@@ -267,6 +414,7 @@ async function cihazlariYukle(laboratuvarId = '') {
       throw new Error(sonuc.mesaj || 'Cihaz verileri alınamadı.');
     }
 
+    yuklenenCihazlar = sonuc.veriler;
     sayacAlani.textContent = `Toplam ${sonuc.toplam} cihaz gösteriliyor`;
 
     if (sonuc.veriler.length === 0) {
@@ -294,8 +442,9 @@ async function cihazlariYukle(laboratuvarId = '') {
             </div>
 
             <button 
+              type="button"
               class="btn-rezerve" 
-              data-cihaz-id="${cihaz.id}"
+              onclick="rezervasyonModalAc(${cihaz.id})"
               ${durum.rezerveEdilebilir ? '' : 'disabled'}
             >
               ${durum.rezerveEdilebilir ? 'Rezervasyon Yap' : 'Şu An Kullanılamaz'}

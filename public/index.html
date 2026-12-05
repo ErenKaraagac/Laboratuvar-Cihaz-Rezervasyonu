@@ -107,6 +107,40 @@
     </div>
   </div>
 
+  <!-- Rezervasyon Oluşturma Modalı -->
+  <div id="rezervasyon-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-top">
+        <h4>Cihaz Rezervasyonu Oluştur</h4>
+        <button type="button" class="modal-close" onclick="rezervasyonModalKapat()">&times;</button>
+      </div>
+
+      <div id="rez-cihaz-bilgi" class="rezerv-device-info"></div>
+      <div id="rez-mesaj" class="auth-alert hidden"></div>
+
+      <form id="rezervasyon-form" class="auth-form">
+        <input type="hidden" id="rez-cihaz-id" />
+
+        <div class="form-group">
+          <label for="rez-baslangic">Başlangıç Tarihi ve Saati</label>
+          <input type="datetime-local" id="rez-baslangic" required />
+        </div>
+
+        <div class="form-group">
+          <label for="rez-bitis">Bitiş Tarihi ve Saati</label>
+          <input type="datetime-local" id="rez-bitis" required />
+        </div>
+
+        <div class="form-group">
+          <label for="rez-amac">Kullanım Amacı (İsteğe Bağlı)</label>
+          <textarea id="rez-amac" rows="3" maxlength="255" placeholder="Örn: Devre analizi ve sinyal ölçüm deneyi"></textarea>
+        </div>
+
+        <button type="submit" id="rez-submit-btn" class="btn-rezerve">Rezervasyonu Onayla</button>
+      </form>
+    </div>
+  </div>
+
   <footer class="footer">
     <div class="container">
       <p>BMB315 Dönem Projesi — Laboratuvar Cihaz Rezervasyonu</p>

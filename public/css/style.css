@@ -407,3 +407,40 @@ main {
   color: #166534;
   border: 1px solid #86efac;
 }
+
+/* Rezervasyon Modalı Cihaz Özeti ve Textarea */
+.modal-top h4 {
+  font-size: 1.05rem;
+  color: #111827;
+}
+
+.rezerv-device-info {
+  background-color: #eff6ff;
+  border-left: 3px solid #1e3a8a;
+  padding: 0.7rem 0.85rem;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+  font-size: 0.88rem;
+  color: #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.rezerv-device-info small {
+  color: #475569;
+}
+
+.form-group textarea {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.form-group textarea:focus {
+  outline: none;
+  border-color: #1e3a8a;
+}
