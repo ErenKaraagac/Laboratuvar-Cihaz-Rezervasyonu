@@ -14,7 +14,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('register-form').addEventListener('submit', kayitFormuGonder);
   document.getElementById('rezervasyon-form').addEventListener('submit', rezervasyonFormuGonder);
 
-  // Başlangıç saati değiştiğinde bitiş saatinin minimum değerini güncelle
   document.getElementById('rez-baslangic').addEventListener('change', (e) => {
     const bitisInput = document.getElementById('rez-bitis');
     bitisInput.min = e.target.value;
@@ -23,7 +22,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Modal arka planlarına tıklayınca kapat
   document.getElementById('auth-modal').addEventListener('click', (e) => {
     if (e.target.id === 'auth-modal') modalKapat();
   });
@@ -45,6 +43,20 @@ function yerelDatetimeInputFormatla(tarih) {
   return `${tarih.getFullYear()}-${pad(tarih.getMonth() + 1)}-${pad(tarih.getDate())}T${pad(tarih.getHours())}:${pad(tarih.getMinutes())}`;
 }
 
+function tarihSaatFormatla(tarihMetni) {
+  if (!tarihMetni) return '-';
+  const tarih = new Date(tarihMetni);
+  if (Number.isNaN(tarih.getTime())) return metinTemizle(tarihMetni);
+
+  return tarih.toLocaleString('tr-TR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
 // --- Oturum & Token Yönetimi ---
 function tokenGetir() {
   return localStorage.getItem('lab_token');
@@ -59,12 +71,14 @@ function oturumKaydet(token, kullanici) {
   localStorage.setItem('lab_token', token);
   localStorage.setItem('lab_kullanici', JSON.stringify(kullanici));
   navbarGuncelle();
+  rezervasyonlarimiYukle();
 }
 
 function cikisYap() {
   localStorage.removeItem('lab_token');
   localStorage.removeItem('lab_kullanici');
   navbarGuncelle();
+  rezervasyonlarimiYukle();
 }
 
 function navbarGuncelle() {
@@ -87,7 +101,11 @@ function navbarGuncelle() {
 async function oturumuKontrolEt() {
   navbarGuncelle();
   const token = tokenGetir();
-  if (!token) return;
+
+  if (!token) {
+    rezervasyonlarimiYukle();
+    return;
+  }
 
   try {
     const yanit = await fetch('/api/auth/me', {
@@ -98,6 +116,7 @@ async function oturumuKontrolEt() {
     if (yanit.ok && sonuc.basarili) {
       localStorage.setItem('lab_kullanici', JSON.stringify(sonuc.kullanici));
       navbarGuncelle();
+      rezervasyonlarimiYukle();
     } else {
       cikisYap();
     }
@@ -222,7 +241,6 @@ function rezervasyonMesajGizle() {
 }
 
 function rezervasyonModalAc(cihazId) {
-  // Giriş yapılmamışsa önce giriş modalını aç
   if (!tokenGetir()) {
     modalAc('login');
     mesajGoster('Rezervasyon oluşturmak için önce giriş yapmalısınız.', 'error');
@@ -241,7 +259,6 @@ function rezervasyonModalAc(cihazId) {
     <small>${metinTemizle(cihaz.model)} • ${metinTemizle(cihaz.laboratuvar_adi)}</small>
   `;
 
-  // Varsayılan tarih-saat aralığını bir sonraki tam saatten itibaren 2 saat olarak ayarla
   const simdi = new Date();
   const varsayilanBaslangic = new Date(simdi.getTime() + 60 * 60 * 1000);
   varsayilanBaslangic.setMinutes(0, 0, 0);
@@ -322,15 +339,140 @@ async function rezervasyonFormuGonder(e) {
 
     rezervasyonMesajGoster(sonuc.mesaj, 'success');
     e.target.reset();
+    rezervasyonlarimiYukle();
 
     setTimeout(() => {
       rezervasyonModalKapat();
-    }, 1500);
+    }, 1200);
   } catch (error) {
     rezervasyonMesajGoster('Sunucuya bağlanılamadı.', 'error');
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = 'Rezervasyonu Onayla';
+  }
+}
+
+// --- Kullanıcının Rezervasyonlarını Listeleme ve İptal Etme ---
+function rezervasyonDurumBilgisiGetir(durum) {
+  switch (durum) {
+    case 'beklemede':
+      return { etiket: 'Beklemede', sinif: 'badge-bakimda', iptalEdilebilir: true };
+    case 'onaylandi':
+      return { etiket: 'Onaylandı', sinif: 'badge-musait', iptalEdilebilir: true };
+    case 'iptal':
+      return { etiket: 'İptal Edildi', sinif: 'badge-arizali', iptalEdilebilir: false };
+    case 'tamamlandi':
+      return { etiket: 'Tamamlandı', sinif: 'badge-tamamlandi', iptalEdilebilir: false };
+    default:
+      return { etiket: durum || 'Bilinmiyor', sinif: 'badge-bakimda', iptalEdilebilir: false };
+  }
+}
+
+async function rezervasyonlarimiYukle() {
+  const listeAlani = document.getElementById('rezervasyon-listesi');
+  const sayacAlani = document.getElementById('rezervasyon-sayac');
+  const yenileBtn = document.getElementById('rez-yenile-btn');
+  const token = tokenGetir();
+
+  if (!token) {
+    sayacAlani.textContent = '';
+    yenileBtn.classList.add('hidden');
+    listeAlani.innerHTML = `
+      <div class="login-prompt-box">
+        <p class="muted-text">Oluşturduğunuz rezervasyonları görüntülemek ve yönetmek için giriş yapmalısınız.</p>
+        <button type="button" class="btn-rezerve" style="max-width: 200px;" onclick="modalAc('login')">Giriş Yap</button>
+      </div>
+    `;
+    return;
+  }
+
+  yenileBtn.classList.remove('hidden');
+  listeAlani.innerHTML = '<p class="placeholder-text">Rezervasyonlarınız yükleniyor...</p>';
+
+  try {
+    const yanit = await fetch('/api/rezervasyonlar/benim', {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const sonuc = await yanit.json();
+
+    if (yanit.status === 401) {
+      cikisYap();
+      return;
+    }
+
+    if (!yanit.ok || !sonuc.basarili) {
+      throw new Error(sonuc.mesaj || 'Rezervasyonlar alınamadı.');
+    }
+
+    sayacAlani.textContent = `Toplam ${sonuc.toplam} rezervasyon kaydı`;
+
+    if (sonuc.veriler.length === 0) {
+      listeAlani.innerHTML = '<p class="placeholder-text">Henüz oluşturulmuş bir rezervasyonunuz bulunmuyor.</p>';
+      return;
+    }
+
+    listeAlani.innerHTML = sonuc.veriler
+      .map((rez) => {
+        const durum = rezervasyonDurumBilgisiGetir(rez.durum);
+
+        return `
+          <article class="cihaz-card">
+            <div class="card-header">
+              <h4>${metinTemizle(rez.cihaz_adi)}</h4>
+              <span class="badge ${durum.sinif}">${durum.etiket}</span>
+            </div>
+
+            <p class="card-model">
+              <strong>Model:</strong> ${metinTemizle(rez.cihaz_model)} • <strong>Laboratuvar:</strong> ${metinTemizle(rez.laboratuvar_adi)}
+            </p>
+
+            <div class="rez-time-box">
+              <span><strong>Başlangıç:</strong> ${tarihSaatFormatla(rez.baslangic_zamani)}</span>
+              <span><strong>Bitiş:</strong> ${tarihSaatFormatla(rez.bitis_zamani)}</span>
+            </div>
+
+            ${rez.amac ? `<p class="card-desc"><strong>Amaç:</strong> ${metinTemizle(rez.amac)}</p>` : ''}
+
+            ${
+              durum.iptalEdilebilir
+                ? `<button type="button" class="btn-cancel" onclick="rezervasyonIptalEt(${rez.id})">Rezervasyonu İptal Et</button>`
+                : ''
+            }
+          </article>
+        `;
+      })
+      .join('');
+  } catch (error) {
+    console.error('Rezervasyon listeleme hatası:', error);
+    listeAlani.innerHTML = `<p class="placeholder-text error-text">Hata: ${metinTemizle(error.message)}</p>`;
+  }
+}
+
+async function rezervasyonIptalEt(rezervasyonId) {
+  const onay = window.confirm('Bu rezervasyonu iptal etmek istediğinize emin misiniz?');
+  if (!onay) return;
+
+  const token = tokenGetir();
+  if (!token) {
+    modalAc('login');
+    return;
+  }
+
+  try {
+    const yanit = await fetch(`/api/rezervasyonlar/${rezervasyonId}/iptal`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const sonuc = await yanit.json();
+
+    if (!yanit.ok || !sonuc.basarili) {
+      alert(sonuc.mesaj || 'Rezervasyon iptal edilemedi.');
+      return;
+    }
+
+    rezervasyonlarimiYukle();
+  } catch (error) {
+    alert('Sunucuya bağlanılamadı.');
   }
 }
 

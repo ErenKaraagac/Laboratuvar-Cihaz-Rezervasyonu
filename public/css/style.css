@@ -444,3 +444,67 @@ main {
   outline: none;
   border-color: #1e3a8a;
 }
+
+/* Rezervasyonlarım Bölümü */
+.btn-refresh {
+  background-color: #ffffff;
+  color: #1e3a8a;
+  border: 1px solid #1e3a8a;
+  padding: 0.45rem 0.85rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-refresh:hover {
+  background-color: #eff6ff;
+}
+
+.badge-tamamlandi {
+  background-color: #e0e7ff;
+  color: #3730a3;
+}
+
+.rez-time-box {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.85rem;
+  color: #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.btn-cancel {
+  margin-top: 0.25rem;
+  width: 100%;
+  padding: 0.55rem;
+  border: 1px solid #dc2626;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #dc2626;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.btn-cancel:hover {
+  background-color: #dc2626;
+  color: #ffffff;
+}
+
+.login-prompt-box {
+  grid-column: 1 / -1;
+  background-color: #ffffff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  padding: 1.5rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}

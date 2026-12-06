@@ -56,6 +56,22 @@
         <p class="placeholder-text">Laboratuvarlar yükleniyor...</p>
       </div>
     </section>
+
+    <section id="rezervasyonlar" class="card-section" style="margin-top: 2.5rem;">
+      <div class="section-toolbar">
+        <div>
+          <h3>Rezervasyonlarım</h3>
+          <small id="rezervasyon-sayac" class="muted-text"></small>
+        </div>
+        <button type="button" id="rez-yenile-btn" class="btn-refresh hidden" onclick="rezervasyonlarimiYukle()">
+          Listeyi Yenile
+        </button>
+      </div>
+
+      <div id="rezervasyon-listesi" class="grid">
+        <p class="placeholder-text">Rezervasyonlarınızı görüntülemek için giriş yapmalısınız.</p>
+      </div>
+    </section>
   </main>
 
   <!-- Giriş / Kayıt Modalı -->
