@@ -37,11 +37,42 @@
           <small id="cihaz-sayac" class="muted-text"></small>
         </div>
 
-        <div class="filter-box">
-          <label for="laboratuvar-filtre">Laboratuvar:</label>
-          <select id="laboratuvar-filtre">
-            <option value="">Tüm Laboratuvarlar</option>
-          </select>
+        <div class="filter-controls">
+          <div class="filter-box">
+            <label for="cihaz-arama">Ara:</label>
+            <input
+              type="search"
+              id="cihaz-arama"
+              class="search-input"
+              placeholder="Cihaz adı, model veya seri no..."
+            />
+          </div>
+
+          <div class="filter-box">
+            <label for="laboratuvar-filtre">Laboratuvar:</label>
+            <select id="laboratuvar-filtre">
+              <option value="">Tüm Laboratuvarlar</option>
+            </select>
+          </div>
+
+          <div class="filter-box">
+            <label for="durum-filtre">Durum:</label>
+            <select id="durum-filtre">
+              <option value="">Tüm Durumlar</option>
+              <option value="musait">Müsait</option>
+              <option value="bakimda">Bakımda</option>
+              <option value="arizali">Arızalı</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            id="filtre-temizle-btn"
+            class="btn-clear-filter hidden"
+            onclick="filtreleriSifirla()"
+          >
+            Temizle
+          </button>
         </div>
       </div>
 

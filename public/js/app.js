@@ -10,6 +10,14 @@ document.addEventListener('DOMContentLoaded', () => {
     cihazlariYukle(e.target.value);
   });
 
+  document.getElementById('cihaz-arama').addEventListener('input', () => {
+    cihazListesiniFiltreleVeCiz();
+  });
+
+  document.getElementById('durum-filtre').addEventListener('change', () => {
+    cihazListesiniFiltreleVeCiz();
+  });
+
   document.getElementById('login-form').addEventListener('submit', girisFormuGonder);
   document.getElementById('register-form').addEventListener('submit', kayitFormuGonder);
   document.getElementById('rezervasyon-form').addEventListener('submit', rezervasyonFormuGonder);
@@ -476,7 +484,7 @@ async function rezervasyonIptalEt(rezervasyonId) {
   }
 }
 
-// --- Laboratuvar ve Cihaz Listeleme ---
+// --- Laboratuvar ve Cihaz Listeleme / Arama / Filtreleme ---
 function durumBilgisiGetir(durum) {
   switch (durum) {
     case 'musait':
@@ -539,9 +547,103 @@ function laboratuvaraGoreFiltrele(labId) {
   document.getElementById('cihazlar').scrollIntoView({ behavior: 'smooth' });
 }
 
-async function cihazlariYukle(laboratuvarId = '') {
+function filtreleriSifirla() {
+  const aramaInput = document.getElementById('cihaz-arama');
+  const durumSelect = document.getElementById('durum-filtre');
+  const labSelect = document.getElementById('laboratuvar-filtre');
+
+  const labDegistiMi = labSelect.value !== '';
+  aramaInput.value = '';
+  durumSelect.value = '';
+  labSelect.value = '';
+
+  if (labDegistiMi) {
+    cihazlariYukle('');
+  } else {
+    cihazListesiniFiltreleVeCiz();
+  }
+}
+
+function cihazListesiniFiltreleVeCiz() {
   const listeAlani = document.getElementById('cihaz-listesi');
   const sayacAlani = document.getElementById('cihaz-sayac');
+  const temizleBtn = document.getElementById('filtre-temizle-btn');
+
+  const aramaMetni = document.getElementById('cihaz-arama').value.trim().toLocaleLowerCase('tr-TR');
+  const seciliDurum = document.getElementById('durum-filtre').value;
+  const seciliLab = document.getElementById('laboratuvar-filtre').value;
+
+  // Herhangi bir filtre aktifse "Temizle" butonunu göster
+  if (aramaMetni || seciliDurum || seciliLab) {
+    temizleBtn.classList.remove('hidden');
+  } else {
+    temizleBtn.classList.add('hidden');
+  }
+
+  const filtrelenenCihazlar = yuklenenCihazlar.filter((cihaz) => {
+    const durumUygun = !seciliDurum || cihaz.durum === seciliDurum;
+
+    if (!aramaMetni) return durumUygun;
+
+    const aranacakMetin = [cihaz.ad, cihaz.model, cihaz.seri_no, cihaz.aciklama]
+      .filter(Boolean)
+      .join(' ')
+      .toLocaleLowerCase('tr-TR');
+
+    return durumUygun && aranacakMetin.includes(aramaMetni);
+  });
+
+  if (filtrelenenCihazlar.length !== yuklenenCihazlar.length) {
+    sayacAlani.textContent = `${filtrelenenCihazlar.length} / ${yuklenenCihazlar.length} cihaz gösteriliyor`;
+  } else {
+    sayacAlani.textContent = `Toplam ${filtrelenenCihazlar.length} cihaz gösteriliyor`;
+  }
+
+  if (filtrelenenCihazlar.length === 0) {
+    listeAlani.innerHTML = `
+      <div class="login-prompt-box">
+        <p class="muted-text">Arama ve filtre kriterlerinize uygun cihaz bulunamadı.</p>
+        <button type="button" class="btn-clear-filter" onclick="filtreleriSifirla()">Filtreleri Sıfırla</button>
+      </div>
+    `;
+    return;
+  }
+
+  listeAlani.innerHTML = filtrelenenCihazlar
+    .map((cihaz) => {
+      const durum = durumBilgisiGetir(cihaz.durum);
+
+      return `
+        <article class="cihaz-card">
+          <div class="card-header">
+            <h4>${metinTemizle(cihaz.ad)}</h4>
+            <span class="badge ${durum.sinif}">${durum.etiket}</span>
+          </div>
+
+          <p class="card-model"><strong>Model:</strong> ${metinTemizle(cihaz.model)} • <strong>Seri No:</strong> ${metinTemizle(cihaz.seri_no)}</p>
+          <p class="card-desc">${metinTemizle(cihaz.aciklama)}</p>
+
+          <div class="card-lab">
+            <span><strong>Laboratuvar:</strong> ${metinTemizle(cihaz.laboratuvar_adi)}</span>
+            <small>${metinTemizle(cihaz.laboratuvar_konumu)}</small>
+          </div>
+
+          <button 
+            type="button"
+            class="btn-rezerve" 
+            onclick="rezervasyonModalAc(${cihaz.id})"
+            ${durum.rezerveEdilebilir ? '' : 'disabled'}
+          >
+            ${durum.rezerveEdilebilir ? 'Rezervasyon Yap' : 'Şu An Kullanılamaz'}
+          </button>
+        </article>
+      `;
+    })
+    .join('');
+}
+
+async function cihazlariYukle(laboratuvarId = '') {
+  const listeAlani = document.getElementById('cihaz-listesi');
   listeAlani.innerHTML = '<p class="placeholder-text">Cihazlar yükleniyor...</p>';
 
   try {
@@ -557,44 +659,7 @@ async function cihazlariYukle(laboratuvarId = '') {
     }
 
     yuklenenCihazlar = sonuc.veriler;
-    sayacAlani.textContent = `Toplam ${sonuc.toplam} cihaz gösteriliyor`;
-
-    if (sonuc.veriler.length === 0) {
-      listeAlani.innerHTML = '<p class="placeholder-text">Seçili laboratuvarda kayıtlı cihaz bulunamadı.</p>';
-      return;
-    }
-
-    listeAlani.innerHTML = sonuc.veriler
-      .map((cihaz) => {
-        const durum = durumBilgisiGetir(cihaz.durum);
-
-        return `
-          <article class="cihaz-card">
-            <div class="card-header">
-              <h4>${metinTemizle(cihaz.ad)}</h4>
-              <span class="badge ${durum.sinif}">${durum.etiket}</span>
-            </div>
-
-            <p class="card-model"><strong>Model:</strong> ${metinTemizle(cihaz.model)} • <strong>Seri No:</strong> ${metinTemizle(cihaz.seri_no)}</p>
-            <p class="card-desc">${metinTemizle(cihaz.aciklama)}</p>
-
-            <div class="card-lab">
-              <span><strong>Laboratuvar:</strong> ${metinTemizle(cihaz.laboratuvar_adi)}</span>
-              <small>${metinTemizle(cihaz.laboratuvar_konumu)}</small>
-            </div>
-
-            <button 
-              type="button"
-              class="btn-rezerve" 
-              onclick="rezervasyonModalAc(${cihaz.id})"
-              ${durum.rezerveEdilebilir ? '' : 'disabled'}
-            >
-              ${durum.rezerveEdilebilir ? 'Rezervasyon Yap' : 'Şu An Kullanılamaz'}
-            </button>
-          </article>
-        `;
-      })
-      .join('');
+    cihazListesiniFiltreleVeCiz();
   } catch (error) {
     console.error('Cihaz yükleme hatası:', error);
     listeAlani.innerHTML = `<p class="placeholder-text error-text">Hata: ${metinTemizle(error.message)}</p>`;
