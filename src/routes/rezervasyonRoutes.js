@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
-const { tokenDogrula } = require('../middleware/authMiddleware');
+const { tokenDogrula, adminKontrol } = require('../middleware/authMiddleware');
 
 // JS Date nesnesini MySQL DATETIME formatına ('YYYY-AA-GG SS:DD:SN') çevirir
 function mysqlDatetimeFormatla(tarih) {
@@ -184,7 +184,6 @@ router.patch('/:id/iptal', tokenDogrula, async (req, res) => {
 
     const rezervasyon = satirlar[0];
 
-    // Sadece rezervasyon sahibi veya admin iptal edebilir
     if (rezervasyon.arastirmaci_id !== req.kullanici.id && req.kullanici.rol !== 'admin') {
       return res.status(403).json({
         basarili: false,
@@ -222,6 +221,141 @@ router.patch('/:id/iptal', tokenDogrula, async (req, res) => {
     res.status(500).json({
       basarili: false,
       mesaj: 'Rezervasyon iptal edilirken sunucu hatası oluştu.',
+      hata: error.message
+    });
+  }
+});
+
+// 4. [ADMIN] Tüm rezervasyonları listele (GET /api/rezervasyonlar?durum=beklemede)
+router.get('/', tokenDogrula, adminKontrol, async (req, res) => {
+  try {
+    const { durum } = req.query;
+    const gecerliDurumlar = ['beklemede', 'onaylandi', 'iptal', 'tamamlandi'];
+
+    let sql = `
+      SELECT 
+        r.id,
+        r.arastirmaci_id,
+        a.ad_soyad AS arastirmaci_adi,
+        a.email AS arastirmaci_email,
+        a.bolum AS arastirmaci_bolum,
+        r.cihaz_id,
+        c.ad AS cihaz_adi,
+        c.model AS cihaz_model,
+        l.ad AS laboratuvar_adi,
+        r.baslangic_zamani,
+        r.bitis_zamani,
+        r.amac,
+        r.durum,
+        r.olusturma_tarihi
+      FROM rezervasyonlar r
+      INNER JOIN arastirmacilar a ON r.arastirmaci_id = a.id
+      INNER JOIN cihazlar c ON r.cihaz_id = c.id
+      LEFT JOIN laboratuvarlar l ON c.laboratuvar_id = l.id
+    `;
+
+    const parametreler = [];
+    if (durum) {
+      if (!gecerliDurumlar.includes(durum)) {
+        return res.status(400).json({
+          basarili: false,
+          mesaj: 'Geçersiz durum filtresi.'
+        });
+      }
+      sql += ' WHERE r.durum = ?';
+      parametreler.push(durum);
+    }
+
+    sql += " ORDER BY FIELD(r.durum, 'beklemede', 'onaylandi', 'tamamlandi', 'iptal'), r.baslangic_zamani ASC";
+
+    const [rezervasyonlar] = await db.query(sql, parametreler);
+
+    res.json({
+      basarili: true,
+      toplam: rezervasyonlar.length,
+      veriler: rezervasyonlar
+    });
+  } catch (error) {
+    console.error('Admin rezervasyon listeleme hatası:', error.message);
+    res.status(500).json({
+      basarili: false,
+      mesaj: 'Tüm rezervasyonlar getirilirken sunucu hatası oluştu.',
+      hata: error.message
+    });
+  }
+});
+
+// 5. [ADMIN] Rezervasyon durumunu güncelle: Onayla / Reddet / Tamamla (PATCH /api/rezervasyonlar/:id/durum)
+router.patch('/:id/durum', tokenDogrula, adminKontrol, async (req, res) => {
+  try {
+    const rezervasyonId = Number(req.params.id);
+    const { durum } = req.body;
+    const gecerliDurumlar = ['beklemede', 'onaylandi', 'iptal', 'tamamlandi'];
+
+    if (!Number.isInteger(rezervasyonId) || rezervasyonId <= 0) {
+      return res.status(400).json({
+        basarili: false,
+        mesaj: 'Geçersiz rezervasyon numarası.'
+      });
+    }
+
+    if (!durum || !gecerliDurumlar.includes(durum)) {
+      return res.status(400).json({
+        basarili: false,
+        mesaj: "Geçerli bir durum belirtilmelidir ('beklemede', 'onaylandi', 'iptal', 'tamamlandi')."
+      });
+    }
+
+    const [satirlar] = await db.query(
+      'SELECT id, cihaz_id, baslangic_zamani, bitis_zamani, durum FROM rezervasyonlar WHERE id = ?',
+      [rezervasyonId]
+    );
+
+    if (satirlar.length === 0) {
+      return res.status(404).json({
+        basarili: false,
+        mesaj: 'Rezervasyon kaydı bulunamadı.'
+      });
+    }
+
+    const mevcut = satirlar[0];
+
+    // Onaylanıyorsa aynı cihaz ve saat aralığında başka onaylı kayıt olmadığından emin ol
+    if (durum === 'onaylandi') {
+      const [cakisanOnayli] = await db.query(
+        `SELECT id FROM rezervasyonlar
+         WHERE cihaz_id = ?
+           AND id <> ?
+           AND durum = 'onaylandi'
+           AND baslangic_zamani < ?
+           AND bitis_zamani > ?`,
+        [mevcut.cihaz_id, rezervasyonId, mevcut.bitis_zamani, mevcut.baslangic_zamani]
+      );
+
+      if (cakisanOnayli.length > 0) {
+        return res.status(409).json({
+          basarili: false,
+          mesaj: 'Bu saat aralığında aynı cihaz için zaten onaylanmış başka bir rezervasyon var.'
+        });
+      }
+    }
+
+    await db.query(
+      'UPDATE rezervasyonlar SET durum = ? WHERE id = ?',
+      [durum, rezervasyonId]
+    );
+
+    res.json({
+      basarili: true,
+      mesaj: `Rezervasyon durumu "${durum}" olarak güncellendi.`,
+      rezervasyon_id: rezervasyonId,
+      durum
+    });
+  } catch (error) {
+    console.error('Rezervasyon durum güncelleme hatası:', error.message);
+    res.status(500).json({
+      basarili: false,
+      mesaj: 'Rezervasyon durumu güncellenirken sunucu hatası oluştu.',
       hata: error.message
     });
   }
