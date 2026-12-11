@@ -15,6 +15,7 @@
           <li><a href="#cihazlar">Cihazlar</a></li>
           <li><a href="#laboratuvarlar">Laboratuvarlar</a></li>
           <li><a href="#rezervasyonlar">Rezervasyonlarım</a></li>
+          <li id="nav-admin-link" class="hidden"><a href="#admin-panel">Yönetim Paneli</a></li>
         </ul>
         <div id="auth-nav" class="auth-nav">
           <button type="button" class="btn-nav-outline" onclick="modalAc('login')">Giriş Yap</button>
@@ -101,6 +102,45 @@
 
       <div id="rezervasyon-listesi" class="grid">
         <p class="placeholder-text">Rezervasyonlarınızı görüntülemek için giriş yapmalısınız.</p>
+      </div>
+    </section>
+
+    <!-- Yalnızca Admin Rolündeki Kullanıcılara Görünen Yönetim Paneli -->
+    <section id="admin-panel" class="card-section admin-section hidden" style="margin-top: 2.5rem;">
+      <div class="section-toolbar">
+        <div>
+          <div class="admin-title-row">
+            <h3>Yönetim Paneli</h3>
+            <span class="admin-pill">Admin Yetkisi</span>
+          </div>
+          <small id="admin-ozet" class="muted-text">Tüm rezervasyon taleplerini onaylayabilir ve cihaz durumlarını güncelleyebilirsiniz.</small>
+        </div>
+
+        <div class="filter-controls">
+          <div class="filter-box">
+            <label for="admin-rez-durum-filtre">Talep Durumu:</label>
+            <select id="admin-rez-durum-filtre">
+              <option value="">Tüm Talepler</option>
+              <option value="beklemede" selected>Beklemede</option>
+              <option value="onaylandi">Onaylandı</option>
+              <option value="tamamlandi">Tamamlandı</option>
+              <option value="iptal">İptal Edildi</option>
+            </select>
+          </div>
+          <button type="button" class="btn-refresh" onclick="adminVerileriniYukle()">
+            Paneli Yenile
+          </button>
+        </div>
+      </div>
+
+      <h4 class="admin-subtitle">Araştırmacı Rezervasyon Talepleri</h4>
+      <div id="admin-rezervasyon-listesi" class="grid">
+        <p class="placeholder-text">Rezervasyon talepleri yükleniyor...</p>
+      </div>
+
+      <h4 class="admin-subtitle" style="margin-top: 2rem;">Cihaz Durumu Yönetimi</h4>
+      <div id="admin-cihaz-listesi" class="grid">
+        <p class="placeholder-text">Cihazlar yükleniyor...</p>
       </div>
     </section>
   </main>

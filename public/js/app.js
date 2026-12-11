@@ -18,6 +18,10 @@ document.addEventListener('DOMContentLoaded', () => {
     cihazListesiniFiltreleVeCiz();
   });
 
+  document.getElementById('admin-rez-durum-filtre').addEventListener('change', () => {
+    adminRezervasyonlariniYukle();
+  });
+
   document.getElementById('login-form').addEventListener('submit', girisFormuGonder);
   document.getElementById('register-form').addEventListener('submit', kayitFormuGonder);
   document.getElementById('rezervasyon-form').addEventListener('submit', rezervasyonFormuGonder);
@@ -75,11 +79,19 @@ function kullaniciGetir() {
   return veri ? JSON.parse(veri) : null;
 }
 
+function adminMi() {
+  const kullanici = kullaniciGetir();
+  return Boolean(kullanici && tokenGetir() && kullanici.rol === 'admin');
+}
+
 function oturumKaydet(token, kullanici) {
   localStorage.setItem('lab_token', token);
   localStorage.setItem('lab_kullanici', JSON.stringify(kullanici));
   navbarGuncelle();
   rezervasyonlarimiYukle();
+  if (kullanici.rol === 'admin') {
+    adminVerileriniYukle();
+  }
 }
 
 function cikisYap() {
@@ -91,18 +103,31 @@ function cikisYap() {
 
 function navbarGuncelle() {
   const authNav = document.getElementById('auth-nav');
+  const adminLink = document.getElementById('nav-admin-link');
+  const adminPanel = document.getElementById('admin-panel');
   const kullanici = kullaniciGetir();
 
   if (kullanici && tokenGetir()) {
+    const rolEtiketi = kullanici.rol === 'admin' ? ' (Admin)' : '';
     authNav.innerHTML = `
-      <span class="user-badge">Merhaba, ${metinTemizle(kullanici.ad_soyad)}</span>
+      <span class="user-badge">Merhaba, ${metinTemizle(kullanici.ad_soyad)}${rolEtiketi}</span>
       <button type="button" class="btn-nav-outline" onclick="cikisYap()">Çıkış Yap</button>
     `;
+
+    if (kullanici.rol === 'admin') {
+      adminLink.classList.remove('hidden');
+      adminPanel.classList.remove('hidden');
+    } else {
+      adminLink.classList.add('hidden');
+      adminPanel.classList.add('hidden');
+    }
   } else {
     authNav.innerHTML = `
       <button type="button" class="btn-nav-outline" onclick="modalAc('login')">Giriş Yap</button>
       <button type="button" class="btn-nav-solid" onclick="modalAc('register')">Kayıt Ol</button>
     `;
+    adminLink.classList.add('hidden');
+    adminPanel.classList.add('hidden');
   }
 }
 
@@ -125,6 +150,9 @@ async function oturumuKontrolEt() {
       localStorage.setItem('lab_kullanici', JSON.stringify(sonuc.kullanici));
       navbarGuncelle();
       rezervasyonlarimiYukle();
+      if (sonuc.kullanici.rol === 'admin') {
+        adminVerileriniYukle();
+      }
     } else {
       cikisYap();
     }
@@ -348,6 +376,9 @@ async function rezervasyonFormuGonder(e) {
     rezervasyonMesajGoster(sonuc.mesaj, 'success');
     e.target.reset();
     rezervasyonlarimiYukle();
+    if (adminMi()) {
+      adminRezervasyonlariniYukle();
+    }
 
     setTimeout(() => {
       rezervasyonModalKapat();
@@ -479,6 +510,194 @@ async function rezervasyonIptalEt(rezervasyonId) {
     }
 
     rezervasyonlarimiYukle();
+    if (adminMi()) {
+      adminRezervasyonlariniYukle();
+    }
+  } catch (error) {
+    alert('Sunucuya bağlanılamadı.');
+  }
+}
+
+// --- Yönetim (Admin) Paneli İşlemleri ---
+function adminVerileriniYukle() {
+  if (!adminMi()) return;
+  adminRezervasyonlariniYukle();
+  adminCihazlariniYukle();
+}
+
+async function adminRezervasyonlariniYukle() {
+  if (!adminMi()) return;
+
+  const listeAlani = document.getElementById('admin-rezervasyon-listesi');
+  const seciliDurum = document.getElementById('admin-rez-durum-filtre').value;
+  listeAlani.innerHTML = '<p class="placeholder-text">Rezervasyon talepleri yükleniyor...</p>';
+
+  try {
+    const url = seciliDurum
+      ? `/api/rezervasyonlar?durum=${encodeURIComponent(seciliDurum)}`
+      : '/api/rezervasyonlar';
+
+    const yanit = await fetch(url, {
+      headers: { Authorization: `Bearer ${tokenGetir()}` }
+    });
+    const sonuc = await yanit.json();
+
+    if (!yanit.ok || !sonuc.basarili) {
+      throw new Error(sonuc.mesaj || 'Rezervasyon talepleri alınamadı.');
+    }
+
+    if (sonuc.veriler.length === 0) {
+      listeAlani.innerHTML = '<p class="placeholder-text">Seçili filtreye uygun rezervasyon talebi bulunamadı.</p>';
+      return;
+    }
+
+    listeAlani.innerHTML = sonuc.veriler
+      .map((rez) => {
+        const durum = rezervasyonDurumBilgisiGetir(rez.durum);
+
+        let aksiyonButonlari = '';
+        if (rez.durum === 'beklemede') {
+          aksiyonButonlari = `
+            <div class="admin-actions">
+              <button type="button" class="btn-approve" onclick="adminRezervasyonDurumGuncelle(${rez.id}, 'onaylandi')">Onayla</button>
+              <button type="button" class="btn-cancel" onclick="adminRezervasyonDurumGuncelle(${rez.id}, 'iptal')">Reddet</button>
+            </div>
+          `;
+        } else if (rez.durum === 'onaylandi') {
+          aksiyonButonlari = `
+            <div class="admin-actions">
+              <button type="button" class="btn-complete" onclick="adminRezervasyonDurumGuncelle(${rez.id}, 'tamamlandi')">Tamamlandı</button>
+              <button type="button" class="btn-cancel" onclick="adminRezervasyonDurumGuncelle(${rez.id}, 'iptal')">İptal Et</button>
+            </div>
+          `;
+        }
+
+        return `
+          <article class="cihaz-card">
+            <div class="card-header">
+              <h4>${metinTemizle(rez.cihaz_adi)}</h4>
+              <span class="badge ${durum.sinif}">${durum.etiket}</span>
+            </div>
+
+            <p class="card-model">
+              <strong>Araştırmacı:</strong> ${metinTemizle(rez.arastirmaci_adi)} (${metinTemizle(rez.arastirmaci_email)})
+              ${rez.arastirmaci_bolum ? `• ${metinTemizle(rez.arastirmaci_bolum)}` : ''}
+            </p>
+
+            <div class="rez-time-box">
+              <span><strong>Laboratuvar:</strong> ${metinTemizle(rez.laboratuvar_adi)}</span>
+              <span><strong>Başlangıç:</strong> ${tarihSaatFormatla(rez.baslangic_zamani)}</span>
+              <span><strong>Bitiş:</strong> ${tarihSaatFormatla(rez.bitis_zamani)}</span>
+            </div>
+
+            ${rez.amac ? `<p class="card-desc"><strong>Amaç:</strong> ${metinTemizle(rez.amac)}</p>` : ''}
+            ${aksiyonButonlari}
+          </article>
+        `;
+      })
+      .join('');
+  } catch (error) {
+    console.error('Admin rezervasyon listeleme hatası:', error);
+    listeAlani.innerHTML = `<p class="placeholder-text error-text">Hata: ${metinTemizle(error.message)}</p>`;
+  }
+}
+
+async function adminRezervasyonDurumGuncelle(rezervasyonId, yeniDurum) {
+  try {
+    const yanit = await fetch(`/api/rezervasyonlar/${rezervasyonId}/durum`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenGetir()}`
+      },
+      body: JSON.stringify({ durum: yeniDurum })
+    });
+    const sonuc = await yanit.json();
+
+    if (!yanit.ok || !sonuc.basarili) {
+      alert(sonuc.mesaj || 'Rezervasyon durumu güncellenemedi.');
+      return;
+    }
+
+    adminRezervasyonlariniYukle();
+    rezervasyonlarimiYukle();
+  } catch (error) {
+    alert('Sunucuya bağlanılamadı.');
+  }
+}
+
+async function adminCihazlariniYukle() {
+  if (!adminMi()) return;
+
+  const listeAlani = document.getElementById('admin-cihaz-listesi');
+  listeAlani.innerHTML = '<p class="placeholder-text">Cihazlar yükleniyor...</p>';
+
+  try {
+    const yanit = await fetch('/api/cihazlar');
+    const sonuc = await yanit.json();
+
+    if (!yanit.ok || !sonuc.basarili) {
+      throw new Error(sonuc.mesaj || 'Cihazlar alınamadı.');
+    }
+
+    listeAlani.innerHTML = sonuc.veriler
+      .map((cihaz) => {
+        const durum = durumBilgisiGetir(cihaz.durum);
+
+        return `
+          <article class="cihaz-card">
+            <div class="card-header">
+              <h4>${metinTemizle(cihaz.ad)}</h4>
+              <span class="badge ${durum.sinif}">${durum.etiket}</span>
+            </div>
+
+            <p class="card-model">
+              <strong>Model:</strong> ${metinTemizle(cihaz.model)} • <strong>Seri No:</strong> ${metinTemizle(cihaz.seri_no)}
+            </p>
+            <p class="card-desc"><strong>Laboratuvar:</strong> ${metinTemizle(cihaz.laboratuvar_adi)}</p>
+
+            <div class="status-select-row">
+              <label for="admin-cihaz-durum-${cihaz.id}">Cihaz Durumu:</label>
+              <select
+                id="admin-cihaz-durum-${cihaz.id}"
+                onchange="adminCihazDurumGuncelle(${cihaz.id}, this.value)"
+              >
+                <option value="musait" ${cihaz.durum === 'musait' ? 'selected' : ''}>Müsait</option>
+                <option value="bakimda" ${cihaz.durum === 'bakimda' ? 'selected' : ''}>Bakımda</option>
+                <option value="arizali" ${cihaz.durum === 'arizali' ? 'selected' : ''}>Arızalı</option>
+              </select>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+  } catch (error) {
+    console.error('Admin cihaz listeleme hatası:', error);
+    listeAlani.innerHTML = `<p class="placeholder-text error-text">Hata: ${metinTemizle(error.message)}</p>`;
+  }
+}
+
+async function adminCihazDurumGuncelle(cihazId, yeniDurum) {
+  try {
+    const yanit = await fetch(`/api/cihazlar/${cihazId}/durum`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenGetir()}`
+      },
+      body: JSON.stringify({ durum: yeniDurum })
+    });
+    const sonuc = await yanit.json();
+
+    if (!yanit.ok || !sonuc.basarili) {
+      alert(sonuc.mesaj || 'Cihaz durumu güncellenemedi.');
+      adminCihazlariniYukle();
+      return;
+    }
+
+    adminCihazlariniYukle();
+    const seciliLab = document.getElementById('laboratuvar-filtre').value;
+    cihazlariYukle(seciliLab);
   } catch (error) {
     alert('Sunucuya bağlanılamadı.');
   }
@@ -573,7 +792,6 @@ function cihazListesiniFiltreleVeCiz() {
   const seciliDurum = document.getElementById('durum-filtre').value;
   const seciliLab = document.getElementById('laboratuvar-filtre').value;
 
-  // Herhangi bir filtre aktifse "Temizle" butonunu göster
   if (aramaMetni || seciliDurum || seciliLab) {
     temizleBtn.classList.remove('hidden');
   } else {
