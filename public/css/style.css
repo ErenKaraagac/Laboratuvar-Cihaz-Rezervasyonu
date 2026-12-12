@@ -546,3 +546,107 @@ main {
   background-color: #e2e8f0;
   color: #0f172a;
 }
+
+/* Yönetim (Admin) Paneli */
+.admin-section {
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-top: 4px solid #1e3a8a;
+  border-radius: 12px;
+  padding: 1.5rem;
+}
+
+.admin-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.admin-pill {
+  background-color: #1e3a8a;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+
+.admin-subtitle {
+  font-size: 1rem;
+  color: #1e293b;
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.admin-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.btn-approve {
+  flex: 1;
+  padding: 0.55rem;
+  border: none;
+  border-radius: 6px;
+  background-color: #16a34a;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.btn-approve:hover {
+  background-color: #15803d;
+}
+
+.btn-complete {
+  flex: 1;
+  padding: 0.55rem;
+  border: none;
+  border-radius: 6px;
+  background-color: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.btn-complete:hover {
+  background-color: #1d4ed8;
+}
+
+.admin-actions .btn-cancel {
+  flex: 1;
+  margin-top: 0;
+  font-size: 0.85rem;
+}
+
+.status-select-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid #f1f5f9;
+}
+
+.status-select-row label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.status-select-row select {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  background-color: #ffffff;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+}
