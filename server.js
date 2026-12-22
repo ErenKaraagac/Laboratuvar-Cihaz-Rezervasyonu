@@ -38,6 +38,12 @@ app.get('/api/db-test', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Sunucu http://localhost:${PORT} adresinde calisiyor.`);
-});
+
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Sunucu http://localhost:${PORT} adresinde calisiyor.`);
+  });
+}
+
+module.exports = app;
