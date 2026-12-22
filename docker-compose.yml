@@ -1,0 +1,43 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: lab_rezerv_db
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-lab_rezerv_root_2026}
+      MYSQL_DATABASE: ${DB_NAME:-lab_rezervasyon}
+    ports:
+      # Yerel XAMPP MySQL 3306 portunu kullanabileceği için dış port 3307 seçildi
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" -D \"$$MYSQL_DATABASE\" -e \"SELECT 1 FROM cihazlar LIMIT 1;\" > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 25s
+
+  app:
+    build: .
+    container_name: lab_rezerv_app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ${DB_PASSWORD:-lab_rezerv_root_2026}
+      DB_NAME: ${DB_NAME:-lab_rezervasyon}
+      JWT_SECRET: ${JWT_SECRET:-bmb315_lab_rezervasyon_gizli_anahtar_2026}
+      NODE_ENV: production
+
+volumes:
+  mysql_data:
