@@ -268,4 +268,71 @@ describe('LabRezerv REST API Birim Testleri (Mock DB)', () => {
     expect(res.status).toBe(404);
     expect(res.body.basarili).toBe(false);
   });
+    it('13. GET /api/cihazlar?sayfa=1&limit=2 -> Sayfalanmış liste döndürür (200)', async () => {
+    db.query
+      .mockResolvedValueOnce([[{ toplam: 5 }]])
+      .mockResolvedValueOnce([[
+        { id: 1, ad: 'Osiloskop', durum: 'musait' },
+        { id: 2, ad: 'Multimetre', durum: 'musait' }
+      ]]);
+
+    const res = await request(app).get('/api/cihazlar?sayfa=1&limit=2');
+
+    expect(res.status).toBe(200);
+    expect(res.body.toplam).toBe(5);
+    expect(res.body.sayfa).toBe(1);
+    expect(res.body.limit).toBe(2);
+    expect(res.body.toplam_sayfa).toBe(3);
+    expect(res.body.veriler).toHaveLength(2);
+  });
+
+  it('14. GET /api/cihazlar/:id -> Cihaz detayı ve yaklaşan slotları döndürür (200)', async () => {
+    db.query
+      .mockResolvedValueOnce([[{ id: 1, ad: 'Dijital Osiloskop', durum: 'musait' }]])
+      .mockResolvedValueOnce([[{
+        baslangic_zamani: '2026-12-25T10:00:00.000Z',
+        bitis_zamani: '2026-12-25T12:00:00.000Z',
+        durum: 'onaylandi'
+      }]]);
+
+    const res = await request(app).get('/api/cihazlar/1');
+
+    expect(res.status).toBe(200);
+    expect(res.body.cihaz.id).toBe(1);
+    expect(res.body.yaklasan_rezervasyonlar).toHaveLength(1);
+  });
+
+  it('15. GET /api/cihazlar/:id -> Olmayan cihazda 404 döndürür', async () => {
+    db.query.mockResolvedValueOnce([[]]);
+
+    const res = await request(app).get('/api/cihazlar/999');
+
+    expect(res.status).toBe(404);
+    expect(res.body.basarili).toBe(false);
+  });
+
+  it('16. PUT /api/cihazlar/:id -> Admin yetkisiyle cihazı günceller (200)', async () => {
+    db.query
+      .mockResolvedValueOnce([[{ id: 1 }]])          // Cihaz varlık kontrolü
+      .mockResolvedValueOnce([[{ id: 2 }]])          // Laboratuvar varlık kontrolü
+      .mockResolvedValueOnce([{ affectedRows: 1 }]); // UPDATE sonucu
+
+    const res = await request(app)
+      .put('/api/cihazlar/1')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        ad: 'Guncel Osiloskop',
+        model: 'DS1054Z-PRO',
+        seri_no: 'OSL-001',
+        durum: 'bakimda',
+        laboratuvar_id: 2,
+        aciklama: 'Kalibrasyon yapıldı'
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.basarili).toBe(true);
+    expect(res.body.cihaz.ad).toBe('Guncel Osiloskop');
+    expect(res.body.cihaz.laboratuvar_id).toBe(2);
+  });
+
 });

@@ -1,21 +1,30 @@
 let yuklenenCihazlar = [];
+let aktifSayfa = 1;
+const SAYFA_LIMITI = 6;
+let detaySeciliCihaz = null;
+let aramaDebounceTimer = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   oturumuKontrolEt();
   laboratuvarlariYukle();
-  cihazlariYukle();
+  cihazlariYukle(1);
 
-  const filtreSelect = document.getElementById('laboratuvar-filtre');
-  filtreSelect.addEventListener('change', (e) => {
-    cihazlariYukle(e.target.value);
+  document.getElementById('laboratuvar-filtre').addEventListener('change', () => {
+    aktifSayfa = 1;
+    cihazlariYukle(1);
   });
 
   document.getElementById('cihaz-arama').addEventListener('input', () => {
-    cihazListesiniFiltreleVeCiz();
+    clearTimeout(aramaDebounceTimer);
+    aramaDebounceTimer = setTimeout(() => {
+      aktifSayfa = 1;
+      cihazlariYukle(1);
+    }, 300);
   });
 
   document.getElementById('durum-filtre').addEventListener('change', () => {
-    cihazListesiniFiltreleVeCiz();
+    aktifSayfa = 1;
+    cihazlariYukle(1);
   });
 
   document.getElementById('admin-rez-durum-filtre').addEventListener('change', () => {
@@ -25,6 +34,26 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('login-form').addEventListener('submit', girisFormuGonder);
   document.getElementById('register-form').addEventListener('submit', kayitFormuGonder);
   document.getElementById('rezervasyon-form').addEventListener('submit', rezervasyonFormuGonder);
+
+  const cihazForm = document.getElementById('cihaz-form');
+  if (cihazForm) {
+    cihazForm.addEventListener('submit', cihazFormGonder);
+  }
+
+  const yeniCihazBtn = document.getElementById('btn-yeni-cihaz');
+  if (yeniCihazBtn) {
+    yeniCihazBtn.addEventListener('click', () => cihazFormModalAc(null));
+  }
+
+  const detayRezBtn = document.getElementById('detay-rezervasyon-btn');
+  if (detayRezBtn) {
+    detayRezBtn.addEventListener('click', () => {
+      if (!detaySeciliCihaz || detaySeciliCihaz.durum !== 'musait') return;
+      const secilen = detaySeciliCihaz;
+      yeniModalKapat('cihaz-detay-modal');
+      rezervasyonModalAc(secilen.id, secilen);
+    });
+  }
 
   document.getElementById('rez-baslangic').addEventListener('change', (e) => {
     const bitisInput = document.getElementById('rez-bitis');
@@ -41,13 +70,56 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('rezervasyon-modal').addEventListener('click', (e) => {
     if (e.target.id === 'rezervasyon-modal') rezervasyonModalKapat();
   });
+
+  document.querySelectorAll('[data-modal-kapat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      yeniModalKapat(btn.dataset.modalKapat);
+    });
+  });
+
+  const detayModal = document.getElementById('cihaz-detay-modal');
+  if (detayModal) {
+    detayModal.addEventListener('click', (e) => {
+      if (e.target.id === 'cihaz-detay-modal') yeniModalKapat('cihaz-detay-modal');
+    });
+  }
+
+  const formModal = document.getElementById('cihaz-form-modal');
+  if (formModal) {
+    formModal.addEventListener('click', (e) => {
+      if (e.target.id === 'cihaz-form-modal') yeniModalKapat('cihaz-form-modal');
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      modalKapat();
+      rezervasyonModalKapat();
+      yeniModalKapat('cihaz-detay-modal');
+      yeniModalKapat('cihaz-form-modal');
+    }
+  });
 });
 
 function metinTemizle(metin) {
-  if (!metin) return '';
+  if (metin === null || metin === undefined) return '';
   const div = document.createElement('div');
-  div.textContent = metin;
+  div.textContent = String(metin);
   return div.innerHTML;
+}
+
+function attrTemizle(metin) {
+  return String(metin ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function yeniModalKapat(modalId) {
+  const modal = document.getElementById(modalId);
+  if (modal) modal.classList.add('hidden');
 }
 
 function yerelDatetimeInputFormatla(tarih) {
@@ -276,14 +348,14 @@ function rezervasyonMesajGizle() {
   kutu.textContent = '';
 }
 
-function rezervasyonModalAc(cihazId) {
+function rezervasyonModalAc(cihazId, cihazBilgisi = null) {
   if (!tokenGetir()) {
     modalAc('login');
     mesajGoster('Rezervasyon oluşturmak için önce giriş yapmalısınız.', 'error');
     return;
   }
 
-  const cihaz = yuklenenCihazlar.find((c) => c.id === cihazId);
+  const cihaz = cihazBilgisi || yuklenenCihazlar.find((c) => c.id === cihazId);
   if (!cihaz) return;
 
   rezervasyonMesajGizle();
@@ -292,7 +364,7 @@ function rezervasyonModalAc(cihazId) {
 
   document.getElementById('rez-cihaz-bilgi').innerHTML = `
     <strong>${metinTemizle(cihaz.ad)}</strong>
-    <small>${metinTemizle(cihaz.model)} • ${metinTemizle(cihaz.laboratuvar_adi)}</small>
+    <small>${metinTemizle(cihaz.model || '-')} • ${metinTemizle(cihaz.laboratuvar_adi || '-')}</small>
   `;
 
   const simdi = new Date();
@@ -391,6 +463,91 @@ async function rezervasyonFormuGonder(e) {
   }
 }
 
+// --- Cihaz Detay Modalı (GET /api/cihazlar/:id) ---
+async function cihazDetayAc(cihazId) {
+  const modal = document.getElementById('cihaz-detay-modal');
+  const icerik = document.getElementById('detay-modal-icerik');
+  const baslik = document.getElementById('detay-modal-baslik');
+  const rezBtn = document.getElementById('detay-rezervasyon-btn');
+  if (!modal || !icerik) return;
+
+  detaySeciliCihaz = null;
+  baslik.textContent = 'Cihaz Detayı';
+  icerik.innerHTML = '<p class="placeholder-text">Yükleniyor...</p>';
+  if (rezBtn) {
+    rezBtn.disabled = true;
+    rezBtn.textContent = 'Yükleniyor...';
+  }
+
+  modal.classList.remove('hidden');
+
+  try {
+    const yanit = await fetch(`/api/cihazlar/${cihazId}`);
+    const sonuc = await yanit.json();
+
+    if (!yanit.ok || !sonuc.basarili) {
+      icerik.innerHTML = `<p class="auth-alert error">${metinTemizle(sonuc.mesaj || 'Cihaz detayı getirilemedi.')}</p>`;
+      if (rezBtn) rezBtn.textContent = 'Rezervasyon Yap';
+      return;
+    }
+
+    const cihaz = sonuc.cihaz;
+    const durum = durumBilgisiGetir(cihaz.durum);
+    detaySeciliCihaz = cihaz;
+    baslik.textContent = cihaz.ad;
+
+    if (rezBtn) {
+      rezBtn.disabled = !durum.rezerveEdilebilir;
+      rezBtn.textContent = durum.rezerveEdilebilir ? 'Rezervasyon Yap' : 'Şu An Kullanılamaz';
+    }
+
+    const slotlar = sonuc.yaklasan_rezervasyonlar || [];
+    const slotHtml = slotlar.length > 0
+      ? `<ul class="lr-slot-list">${slotlar
+          .map((s) => {
+            const rezDurum = rezervasyonDurumBilgisiGetir(s.durum);
+            return `<li>${tarihSaatFormatla(s.baslangic_zamani)} – ${tarihSaatFormatla(s.bitis_zamani)} (${metinTemizle(rezDurum.etiket)})</li>`;
+          })
+          .join('')}</ul>`
+      : '<p class="muted-text">Yaklaşan aktif rezervasyon bulunmuyor.</p>';
+
+    icerik.innerHTML = `
+      <div class="lr-detail-grid">
+        <div class="lr-detail-item">
+          <strong>Durum</strong>
+          <span class="badge ${durum.sinif}">${durum.etiket}</span>
+        </div>
+        <div class="lr-detail-item">
+          <strong>Model</strong>
+          <span>${metinTemizle(cihaz.model || '-')}</span>
+        </div>
+        <div class="lr-detail-item">
+          <strong>Seri No</strong>
+          <span>${metinTemizle(cihaz.seri_no || '-')}</span>
+        </div>
+        <div class="lr-detail-item">
+          <strong>Laboratuvar</strong>
+          <span>${metinTemizle(cihaz.laboratuvar_adi || '-')} (${metinTemizle(cihaz.laboratuvar_konumu || '-')})</span>
+        </div>
+      </div>
+
+      <div class="lr-detail-item">
+        <strong>Açıklama</strong>
+        <p>${metinTemizle(cihaz.aciklama || 'Açıklama girilmemiş.')}</p>
+      </div>
+
+      <div class="lr-detail-item">
+        <strong>Yaklaşan Dolu Saatler</strong>
+        ${slotHtml}
+      </div>
+    `;
+  } catch (error) {
+    console.error('Cihaz detay hatası:', error);
+    icerik.innerHTML = '<p class="auth-alert error">Sunucuya bağlanılamadı.</p>';
+    if (rezBtn) rezBtn.textContent = 'Rezervasyon Yap';
+  }
+}
+
 // --- Kullanıcının Rezervasyonlarını Listeleme ve İptal Etme ---
 function rezervasyonDurumBilgisiGetir(durum) {
   switch (durum) {
@@ -462,7 +619,7 @@ async function rezervasyonlarimiYukle() {
             </div>
 
             <p class="card-model">
-              <strong>Model:</strong> ${metinTemizle(rez.cihaz_model)} • <strong>Laboratuvar:</strong> ${metinTemizle(rez.laboratuvar_adi)}
+              <strong>Model:</strong> ${metinTemizle(rez.cihaz_model || '-')} • <strong>Laboratuvar:</strong> ${metinTemizle(rez.laboratuvar_adi || '-')}
             </p>
 
             <div class="rez-time-box">
@@ -633,11 +790,17 @@ async function adminCihazlariniYukle() {
   listeAlani.innerHTML = '<p class="placeholder-text">Cihazlar yükleniyor...</p>';
 
   try {
+    // sayfa/limit gönderilmediği için tüm cihazlar döner
     const yanit = await fetch('/api/cihazlar');
     const sonuc = await yanit.json();
 
     if (!yanit.ok || !sonuc.basarili) {
       throw new Error(sonuc.mesaj || 'Cihazlar alınamadı.');
+    }
+
+    if (sonuc.veriler.length === 0) {
+      listeAlani.innerHTML = '<p class="placeholder-text">Sistemde henüz kayıtlı cihaz bulunmuyor.</p>';
+      return;
     }
 
     listeAlani.innerHTML = sonuc.veriler
@@ -652,9 +815,9 @@ async function adminCihazlariniYukle() {
             </div>
 
             <p class="card-model">
-              <strong>Model:</strong> ${metinTemizle(cihaz.model)} • <strong>Seri No:</strong> ${metinTemizle(cihaz.seri_no)}
+              <strong>Model:</strong> ${metinTemizle(cihaz.model || '-')} • <strong>Seri No:</strong> ${metinTemizle(cihaz.seri_no || '-')}
             </p>
-            <p class="card-desc"><strong>Laboratuvar:</strong> ${metinTemizle(cihaz.laboratuvar_adi)}</p>
+            <p class="card-desc"><strong>Laboratuvar:</strong> ${metinTemizle(cihaz.laboratuvar_adi || '-')}</p>
 
             <div class="status-select-row">
               <label for="admin-cihaz-durum-${cihaz.id}">Cihaz Durumu:</label>
@@ -666,6 +829,20 @@ async function adminCihazlariniYukle() {
                 <option value="bakimda" ${cihaz.durum === 'bakimda' ? 'selected' : ''}>Bakımda</option>
                 <option value="arizali" ${cihaz.durum === 'arizali' ? 'selected' : ''}>Arızalı</option>
               </select>
+            </div>
+
+            <div class="admin-actions">
+              <button type="button" class="btn-nav-outline" style="flex: 1;" onclick="cihazFormModalAc(${cihaz.id})">Düzenle</button>
+              <button
+                type="button"
+                class="btn-cancel"
+                style="flex: 1;"
+                data-sil-id="${cihaz.id}"
+                data-sil-ad="${attrTemizle(cihaz.ad)}"
+                onclick="cihazSil(Number(this.dataset.silId), this.dataset.silAd)"
+              >
+                Sil
+              </button>
             </div>
           </article>
         `;
@@ -689,6 +866,13 @@ async function adminCihazDurumGuncelle(cihazId, yeniDurum) {
     });
     const sonuc = await yanit.json();
 
+    if (yanit.status === 401) {
+      cikisYap();
+      modalAc('login');
+      mesajGoster(sonuc.mesaj || 'Oturum süreniz doldu, tekrar giriş yapın.', 'error');
+      return;
+    }
+
     if (!yanit.ok || !sonuc.basarili) {
       alert(sonuc.mesaj || 'Cihaz durumu güncellenemedi.');
       adminCihazlariniYukle();
@@ -696,14 +880,191 @@ async function adminCihazDurumGuncelle(cihazId, yeniDurum) {
     }
 
     adminCihazlariniYukle();
-    const seciliLab = document.getElementById('laboratuvar-filtre').value;
-    cihazlariYukle(seciliLab);
+    cihazlariYukle(aktifSayfa);
   } catch (error) {
     alert('Sunucuya bağlanılamadı.');
   }
 }
 
-// --- Laboratuvar ve Cihaz Listeleme / Arama / Filtreleme ---
+// --- Admin Cihaz Ekle / Düzenle / Sil (POST, PUT, DELETE 204) ---
+function cihazFormHataGoster(metin, tip = 'error') {
+  const kutu = document.getElementById('cihaz-form-hata');
+  if (!kutu) return;
+  kutu.textContent = metin;
+  kutu.className = `auth-alert ${tip}`;
+}
+
+function cihazFormHataGizle() {
+  const kutu = document.getElementById('cihaz-form-hata');
+  if (!kutu) return;
+  kutu.className = 'auth-alert hidden';
+  kutu.textContent = '';
+}
+
+async function cihazFormModalAc(cihazId = null) {
+  if (!adminMi()) {
+    modalAc('login');
+    mesajGoster('Cihaz yönetimi için admin girişi yapmalısınız.', 'error');
+    return;
+  }
+
+  const modal = document.getElementById('cihaz-form-modal');
+  const baslik = document.getElementById('cihaz-form-baslik');
+  const labSelect = document.getElementById('cihaz-form-lab');
+  if (!modal || !baslik || !labSelect) return;
+
+  cihazFormHataGizle();
+  document.getElementById('cihaz-form').reset();
+  document.getElementById('cihaz-form-id').value = cihazId || '';
+  baslik.textContent = cihazId ? 'Cihaz Düzenle' : 'Yeni Cihaz Ekle';
+  modal.classList.remove('hidden');
+
+  try {
+    const labYanit = await fetch('/api/laboratuvarlar');
+    const labSonuc = await labYanit.json();
+    if (!labYanit.ok || !labSonuc.basarili) {
+      throw new Error(labSonuc.mesaj || 'Laboratuvar listesi alınamadı.');
+    }
+
+    const lablar = labSonuc.veriler || [];
+    if (lablar.length === 0) {
+      cihazFormHataGoster('Önce en az bir laboratuvar tanımlanmış olmalıdır.');
+      labSelect.innerHTML = '';
+      return;
+    }
+
+    labSelect.innerHTML = lablar
+      .map((l) => `<option value="${l.id}">${metinTemizle(l.ad)} (${metinTemizle(l.konum)})</option>`)
+      .join('');
+
+    if (cihazId) {
+      const yanit = await fetch(`/api/cihazlar/${cihazId}`);
+      const sonuc = await yanit.json();
+      if (!yanit.ok || !sonuc.basarili) {
+        throw new Error(sonuc.mesaj || 'Cihaz bilgileri getirilemedi.');
+      }
+
+      const cihaz = sonuc.cihaz;
+      document.getElementById('cihaz-form-ad').value = cihaz.ad || '';
+      document.getElementById('cihaz-form-model').value = cihaz.model || '';
+      document.getElementById('cihaz-form-seri').value = cihaz.seri_no || '';
+      document.getElementById('cihaz-form-lab').value = String(cihaz.laboratuvar_id);
+      document.getElementById('cihaz-form-durum').value = cihaz.durum || 'musait';
+      document.getElementById('cihaz-form-aciklama').value = cihaz.aciklama || '';
+    }
+  } catch (error) {
+    console.error('Cihaz formu hazırlama hatası:', error);
+    cihazFormHataGoster(error.message || 'Form verileri yüklenirken hata oluştu.');
+  }
+}
+
+async function cihazFormGonder(e) {
+  e.preventDefault();
+  cihazFormHataGizle();
+
+  const token = tokenGetir();
+  if (!token || !adminMi()) {
+    yeniModalKapat('cihaz-form-modal');
+    modalAc('login');
+    mesajGoster('Bu işlem için admin oturumu gereklidir.', 'error');
+    return;
+  }
+
+  const cihazId = document.getElementById('cihaz-form-id').value;
+  const govde = {
+    ad: document.getElementById('cihaz-form-ad').value.trim(),
+    model: document.getElementById('cihaz-form-model').value.trim(),
+    seri_no: document.getElementById('cihaz-form-seri').value.trim(),
+    laboratuvar_id: Number(document.getElementById('cihaz-form-lab').value),
+    durum: document.getElementById('cihaz-form-durum').value,
+    aciklama: document.getElementById('cihaz-form-aciklama').value.trim()
+  };
+
+  const kaydetBtn = document.getElementById('cihaz-form-kaydet');
+  kaydetBtn.disabled = true;
+  kaydetBtn.textContent = 'Kaydediliyor...';
+
+  try {
+    const url = cihazId ? `/api/cihazlar/${cihazId}` : '/api/cihazlar';
+    const metot = cihazId ? 'PUT' : 'POST';
+
+    const yanit = await fetch(url, {
+      method: metot,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify(govde)
+    });
+    const sonuc = await yanit.json();
+
+    if (yanit.status === 401) {
+      cikisYap();
+      yeniModalKapat('cihaz-form-modal');
+      modalAc('login');
+      mesajGoster(sonuc.mesaj || 'Oturum süreniz doldu, tekrar giriş yapın.', 'error');
+      return;
+    }
+
+    if (!yanit.ok || !sonuc.basarili) {
+      cihazFormHataGoster(sonuc.mesaj || 'Cihaz kaydedilemedi.');
+      return;
+    }
+
+    yeniModalKapat('cihaz-form-modal');
+    await Promise.all([
+      adminCihazlariniYukle(),
+      cihazlariYukle(aktifSayfa),
+      laboratuvarlariYukle()
+    ]);
+  } catch (error) {
+    console.error('Cihaz kaydetme hatası:', error);
+    cihazFormHataGoster('Sunucuya bağlanılamadı.');
+  } finally {
+    kaydetBtn.disabled = false;
+    kaydetBtn.textContent = 'Kaydet';
+  }
+}
+
+async function cihazSil(cihazId, cihazAdi) {
+  if (!adminMi()) return;
+  const onay = window.confirm(`"${cihazAdi}" cihazını kalıcı olarak silmek istediğinize emin misiniz?`);
+  if (!onay) return;
+
+  try {
+    const yanit = await fetch(`/api/cihazlar/${cihazId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tokenGetir()}` }
+    });
+
+    if (yanit.status === 204) {
+      await Promise.all([
+        adminCihazlariniYukle(),
+        cihazlariYukle(aktifSayfa),
+        laboratuvarlariYukle(),
+        adminRezervasyonlariniYukle(),
+        rezervasyonlarimiYukle()
+      ]);
+      return;
+    }
+
+    const sonuc = await yanit.json().catch(() => ({}));
+
+    if (yanit.status === 401) {
+      cikisYap();
+      modalAc('login');
+      mesajGoster(sonuc.mesaj || 'Oturum süreniz doldu, tekrar giriş yapın.', 'error');
+      return;
+    }
+
+    alert(sonuc.mesaj || 'Cihaz silinemedi.');
+  } catch (error) {
+    console.error('Cihaz silme hatası:', error);
+    alert('Sunucuya bağlanılamadı.');
+  }
+}
+
+// --- Laboratuvar ve Cihaz Listeleme / Arama / Filtreleme / Sayfalama ---
 function durumBilgisiGetir(durum) {
   switch (durum) {
     case 'musait':
@@ -720,6 +1081,7 @@ function durumBilgisiGetir(durum) {
 async function laboratuvarlariYukle() {
   const filtreSelect = document.getElementById('laboratuvar-filtre');
   const labListeAlani = document.getElementById('laboratuvar-listesi');
+  const seciliDeger = filtreSelect.value;
 
   try {
     const yanit = await fetch('/api/laboratuvarlar');
@@ -729,12 +1091,14 @@ async function laboratuvarlariYukle() {
       throw new Error(sonuc.mesaj || 'Laboratuvar verileri alınamadı.');
     }
 
+    filtreSelect.innerHTML = '<option value="">Tüm Laboratuvarlar</option>';
     sonuc.veriler.forEach((lab) => {
       const option = document.createElement('option');
       option.value = lab.id;
       option.textContent = `${lab.ad} (${lab.cihaz_sayisi} cihaz)`;
       filtreSelect.appendChild(option);
     });
+    if (seciliDeger) filtreSelect.value = seciliDeger;
 
     labListeAlani.innerHTML = sonuc.veriler
       .map(
@@ -762,33 +1126,56 @@ async function laboratuvarlariYukle() {
 function laboratuvaraGoreFiltrele(labId) {
   const filtreSelect = document.getElementById('laboratuvar-filtre');
   filtreSelect.value = String(labId);
-  cihazlariYukle(labId);
+  aktifSayfa = 1;
+  cihazlariYukle(1);
   document.getElementById('cihazlar').scrollIntoView({ behavior: 'smooth' });
 }
 
 function filtreleriSifirla() {
-  const aramaInput = document.getElementById('cihaz-arama');
-  const durumSelect = document.getElementById('durum-filtre');
-  const labSelect = document.getElementById('laboratuvar-filtre');
-
-  const labDegistiMi = labSelect.value !== '';
-  aramaInput.value = '';
-  durumSelect.value = '';
-  labSelect.value = '';
-
-  if (labDegistiMi) {
-    cihazlariYukle('');
-  } else {
-    cihazListesiniFiltreleVeCiz();
-  }
+  document.getElementById('cihaz-arama').value = '';
+  document.getElementById('durum-filtre').value = '';
+  document.getElementById('laboratuvar-filtre').value = '';
+  aktifSayfa = 1;
+  cihazlariYukle(1);
 }
 
-function cihazListesiniFiltreleVeCiz() {
+function sayfalamaCiz(sayfa, toplamSayfa, toplamKayit) {
+  const alan = document.getElementById('sayfalama-alani');
+  if (!alan) return;
+
+  if (toplamKayit === 0 || toplamSayfa <= 1) {
+    alan.innerHTML = '';
+    return;
+  }
+
+  let html = `<button type="button" class="lr-page-btn" data-sayfa="${sayfa - 1}" ${sayfa <= 1 ? 'disabled' : ''}>Önceki</button>`;
+
+  for (let i = 1; i <= toplamSayfa; i++) {
+    html += `<button type="button" class="lr-page-btn ${i === sayfa ? 'aktif' : ''}" data-sayfa="${i}">${i}</button>`;
+  }
+
+  html += `<button type="button" class="lr-page-btn" data-sayfa="${sayfa + 1}" ${sayfa >= toplamSayfa ? 'disabled' : ''}>Sonraki</button>`;
+  html += `<span class="lr-page-info">Toplam ${toplamKayit} cihaz</span>`;
+
+  alan.innerHTML = html;
+  alan.querySelectorAll('[data-sayfa]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const hedef = Number(btn.dataset.sayfa);
+      if (hedef >= 1 && hedef <= toplamSayfa && hedef !== sayfa) {
+        aktifSayfa = hedef;
+        cihazlariYukle(hedef);
+        document.getElementById('cihazlar').scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+  });
+}
+
+function cihazListesiniCiz(cihazlar, sayfa, toplamSayfa, toplamKayit) {
   const listeAlani = document.getElementById('cihaz-listesi');
   const sayacAlani = document.getElementById('cihaz-sayac');
   const temizleBtn = document.getElementById('filtre-temizle-btn');
 
-  const aramaMetni = document.getElementById('cihaz-arama').value.trim().toLocaleLowerCase('tr-TR');
+  const aramaMetni = document.getElementById('cihaz-arama').value.trim();
   const seciliDurum = document.getElementById('durum-filtre').value;
   const seciliLab = document.getElementById('laboratuvar-filtre').value;
 
@@ -798,36 +1185,25 @@ function cihazListesiniFiltreleVeCiz() {
     temizleBtn.classList.add('hidden');
   }
 
-  const filtrelenenCihazlar = yuklenenCihazlar.filter((cihaz) => {
-    const durumUygun = !seciliDurum || cihaz.durum === seciliDurum;
-
-    if (!aramaMetni) return durumUygun;
-
-    const aranacakMetin = [cihaz.ad, cihaz.model, cihaz.seri_no, cihaz.aciklama]
-      .filter(Boolean)
-      .join(' ')
-      .toLocaleLowerCase('tr-TR');
-
-    return durumUygun && aranacakMetin.includes(aramaMetni);
-  });
-
-  if (filtrelenenCihazlar.length !== yuklenenCihazlar.length) {
-    sayacAlani.textContent = `${filtrelenenCihazlar.length} / ${yuklenenCihazlar.length} cihaz gösteriliyor`;
-  } else {
-    sayacAlani.textContent = `Toplam ${filtrelenenCihazlar.length} cihaz gösteriliyor`;
-  }
-
-  if (filtrelenenCihazlar.length === 0) {
+  if (toplamKayit === 0) {
+    sayacAlani.textContent = '0 cihaz bulundu';
     listeAlani.innerHTML = `
       <div class="login-prompt-box">
         <p class="muted-text">Arama ve filtre kriterlerinize uygun cihaz bulunamadı.</p>
         <button type="button" class="btn-clear-filter" onclick="filtreleriSifirla()">Filtreleri Sıfırla</button>
       </div>
     `;
+    sayfalamaCiz(1, 1, 0);
     return;
   }
 
-  listeAlani.innerHTML = filtrelenenCihazlar
+  if (toplamSayfa > 1) {
+    sayacAlani.textContent = `Sayfa ${sayfa} / ${toplamSayfa} • Toplam ${toplamKayit} cihaz`;
+  } else {
+    sayacAlani.textContent = `Toplam ${toplamKayit} cihaz gösteriliyor`;
+  }
+
+  listeAlani.innerHTML = cihazlar
     .map((cihaz) => {
       const durum = durumBilgisiGetir(cihaz.durum);
 
@@ -838,46 +1214,80 @@ function cihazListesiniFiltreleVeCiz() {
             <span class="badge ${durum.sinif}">${durum.etiket}</span>
           </div>
 
-          <p class="card-model"><strong>Model:</strong> ${metinTemizle(cihaz.model)} • <strong>Seri No:</strong> ${metinTemizle(cihaz.seri_no)}</p>
-          <p class="card-desc">${metinTemizle(cihaz.aciklama)}</p>
+          <p class="card-model"><strong>Model:</strong> ${metinTemizle(cihaz.model || '-')} • <strong>Seri No:</strong> ${metinTemizle(cihaz.seri_no || '-')}</p>
+          <p class="card-desc">${metinTemizle(cihaz.aciklama || 'Açıklama girilmemiş.')}</p>
 
           <div class="card-lab">
-            <span><strong>Laboratuvar:</strong> ${metinTemizle(cihaz.laboratuvar_adi)}</span>
-            <small>${metinTemizle(cihaz.laboratuvar_konumu)}</small>
+            <span><strong>Laboratuvar:</strong> ${metinTemizle(cihaz.laboratuvar_adi || '-')}</span>
+            <small>${metinTemizle(cihaz.laboratuvar_konumu || '-')}</small>
           </div>
 
-          <button 
-            type="button"
-            class="btn-rezerve" 
-            onclick="rezervasyonModalAc(${cihaz.id})"
-            ${durum.rezerveEdilebilir ? '' : 'disabled'}
-          >
-            ${durum.rezerveEdilebilir ? 'Rezervasyon Yap' : 'Şu An Kullanılamaz'}
-          </button>
+          <div class="admin-actions" style="margin-top: auto;">
+            <button
+              type="button"
+              class="btn-nav-outline"
+              style="flex: 1;"
+              onclick="cihazDetayAc(${cihaz.id})"
+            >
+              Detaylar
+            </button>
+            <button
+              type="button"
+              class="btn-rezerve"
+              style="flex: 1; width: auto;"
+              onclick="rezervasyonModalAc(${cihaz.id})"
+              ${durum.rezerveEdilebilir ? '' : 'disabled'}
+            >
+              ${durum.rezerveEdilebilir ? 'Rezervasyon Yap' : 'Şu An Kullanılamaz'}
+            </button>
+          </div>
         </article>
       `;
     })
     .join('');
+
+  sayfalamaCiz(sayfa, toplamSayfa, toplamKayit);
 }
 
-async function cihazlariYukle(laboratuvarId = '') {
+async function cihazlariYukle(sayfa = aktifSayfa) {
   const listeAlani = document.getElementById('cihaz-listesi');
   listeAlani.innerHTML = '<p class="placeholder-text">Cihazlar yükleniyor...</p>';
 
-  try {
-    const url = laboratuvarId
-      ? `/api/cihazlar?laboratuvar_id=${encodeURIComponent(laboratuvarId)}`
-      : '/api/cihazlar';
+  const aramaMetni = document.getElementById('cihaz-arama').value.trim();
+  const seciliDurum = document.getElementById('durum-filtre').value;
+  const seciliLab = document.getElementById('laboratuvar-filtre').value;
 
-    const yanit = await fetch(url);
+  const params = new URLSearchParams({
+    sayfa: String(sayfa),
+    limit: String(SAYFA_LIMITI)
+  });
+
+  if (seciliLab) params.set('laboratuvar_id', seciliLab);
+  if (seciliDurum) params.set('durum', seciliDurum);
+  if (aramaMetni) params.set('arama', aramaMetni);
+
+  try {
+    const yanit = await fetch(`/api/cihazlar?${params.toString()}`);
     const sonuc = await yanit.json();
 
     if (!yanit.ok || !sonuc.basarili) {
       throw new Error(sonuc.mesaj || 'Cihaz verileri alınamadı.');
     }
 
+    const toplamSayfa = Number(sonuc.toplam_sayfa || 1);
+    const toplamKayit = Number(sonuc.toplam ?? sonuc.veriler.length);
+    const mevcutSayfa = Number(sonuc.sayfa || sayfa);
+
+    // Örn: 2. sayfadaki son cihaz silindiyse otomatik bir önceki sayfaya dön
+    if (toplamKayit > 0 && mevcutSayfa > toplamSayfa) {
+      aktifSayfa = toplamSayfa;
+      await cihazlariYukle(toplamSayfa);
+      return;
+    }
+
+    aktifSayfa = mevcutSayfa;
     yuklenenCihazlar = sonuc.veriler;
-    cihazListesiniFiltreleVeCiz();
+    cihazListesiniCiz(sonuc.veriler, mevcutSayfa, toplamSayfa, toplamKayit);
   } catch (error) {
     console.error('Cihaz yükleme hatası:', error);
     listeAlani.innerHTML = `<p class="placeholder-text error-text">Hata: ${metinTemizle(error.message)}</p>`;

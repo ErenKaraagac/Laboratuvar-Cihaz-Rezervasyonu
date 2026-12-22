@@ -80,6 +80,9 @@
       <div id="cihaz-listesi" class="grid">
         <p class="placeholder-text">Cihazlar yükleniyor...</p>
       </div>
+
+      <!-- Sayfalama Çubuğu -->
+      <nav id="sayfalama-alani" class="lr-pagination" aria-label="Cihaz listesi sayfalama"></nav>
     </section>
 
     <section id="laboratuvarlar" class="card-section" style="margin-top: 2.5rem;">
@@ -138,7 +141,10 @@
         <p class="placeholder-text">Rezervasyon talepleri yükleniyor...</p>
       </div>
 
-      <h4 class="admin-subtitle" style="margin-top: 2rem;">Cihaz Durumu Yönetimi</h4>
+      <div class="section-toolbar" style="margin-top: 2rem;">
+        <h4 class="admin-subtitle" style="margin: 0;">Cihaz Durumu Yönetimi</h4>
+        <button type="button" id="btn-yeni-cihaz" class="btn-nav-solid">+ Yeni Cihaz Ekle</button>
+      </div>
       <div id="admin-cihaz-listesi" class="grid">
         <p class="placeholder-text">Cihazlar yükleniyor...</p>
       </div>
@@ -228,10 +234,85 @@
     </div>
   </div>
 
+  <!-- Cihaz Detay Modalı -->
+  <div id="cihaz-detay-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="detay-modal-baslik">
+    <div class="modal-box">
+      <div class="modal-top">
+        <h4 id="detay-modal-baslik">Cihaz Detayı</h4>
+        <button type="button" class="modal-close" data-modal-kapat="cihaz-detay-modal" aria-label="Kapat">&times;</button>
+      </div>
+
+      <div id="detay-modal-icerik" class="lr-detail-body">
+        <p class="placeholder-text">Yükleniyor...</p>
+      </div>
+
+      <div class="lr-modal-footer">
+        <button type="button" class="btn-nav-outline" data-modal-kapat="cihaz-detay-modal">Kapat</button>
+        <button type="button" id="detay-rezervasyon-btn" class="btn-rezerve">Rezervasyon Yap</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Cihaz Ekle / Düzenle Modalı -->
+  <div id="cihaz-form-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="cihaz-form-baslik">
+    <div class="modal-box">
+      <div class="modal-top">
+        <h4 id="cihaz-form-baslik">Yeni Cihaz Ekle</h4>
+        <button type="button" class="modal-close" data-modal-kapat="cihaz-form-modal" aria-label="Kapat">&times;</button>
+      </div>
+
+      <div id="cihaz-form-hata" class="auth-alert hidden"></div>
+
+      <form id="cihaz-form" class="auth-form">
+        <input type="hidden" id="cihaz-form-id" />
+
+        <div class="form-group">
+          <label for="cihaz-form-ad">Cihaz Adı *</label>
+          <input type="text" id="cihaz-form-ad" required maxlength="120" placeholder="Örn: Dijital Osiloskop" />
+        </div>
+
+        <div class="lr-form-row">
+          <div class="form-group">
+            <label for="cihaz-form-model">Model</label>
+            <input type="text" id="cihaz-form-model" maxlength="100" placeholder="Örn: DS1054Z" />
+          </div>
+          <div class="form-group">
+            <label for="cihaz-form-seri">Seri No</label>
+            <input type="text" id="cihaz-form-seri" maxlength="100" placeholder="Örn: OSL-2026-01" />
+          </div>
+        </div>
+
+        <div class="lr-form-row">
+          <div class="form-group">
+            <label for="cihaz-form-lab">Laboratuvar *</label>
+            <select id="cihaz-form-lab" required></select>
+          </div>
+          <div class="form-group">
+            <label for="cihaz-form-durum">Durum *</label>
+            <select id="cihaz-form-durum" required>
+              <option value="musait">Müsait</option>
+              <option value="bakimda">Bakımda</option>
+              <option value="arizali">Arızalı</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="cihaz-form-aciklama">Açıklama</label>
+          <textarea id="cihaz-form-aciklama" rows="3" placeholder="Teknik özellikler ve kullanım notları..."></textarea>
+        </div>
+
+        <div class="lr-modal-footer">
+          <button type="button" class="btn-nav-outline" data-modal-kapat="cihaz-form-modal">İptal</button>
+          <button type="submit" id="cihaz-form-kaydet" class="btn-rezerve">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <footer class="footer">
     <div class="container">
-            <p>BMB315 Dönem Projesi — Laboratuvar Cihaz Rezervasyonu | 1230606068 Eren Karaağaç</p>
-
+      <p>BMB315 Dönem Projesi — Laboratuvar Cihaz Rezervasyonu | 1230606068 Eren Karaağaç</p>
     </div>
   </footer>
 
