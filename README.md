@@ -1,4 +1,6 @@
 # LabRezerv — Laboratuvar Cihaz Rezervasyon Sistemi
+**Öğrenci:** 1230606068 — Eren Karaağaç  
+**Ders:** BMB315 Bireysel Dönem Projesi
 
 **BMB315 Dönem Projesi** kapsamında geliştirilen **LabRezerv**, üniversite laboratuvarlarındaki cihazların müsaitlik durumunu takip etmeyi, zaman çakışması olmadan rezervasyon oluşturmayı ve yönetici onay süreçlerini yönetmeyi sağlayan tam yığın (full-stack) bir web uygulamasıdır.
 
