@@ -190,3 +190,19 @@ Yeni bir rezervasyon oluşturulduğunda sistem aynı `cihaz_id` için durumu `'b
 $$\text{MevcutBaşlangıç} < \text{YeniBitiş} \quad \land \quad \text{MevcutBitiş} > \text{YeniBaşlangıç}$$
 
 Kesişim tespit edilirse istek **`409 Conflict`** durum kodu ile reddedilir; rezervasyon iptal edildiğinde ise ilgili zaman aralığı diğer araştırmacılar için otomatik olarak yeniden müsait hale gelir.
+## Ekran Görüntüleri
+
+### Ana Sayfa ve Cihaz Listesi
+![Ana Sayfa ve Cihaz Listesi](screenshots/ana-sayfa.png)
+
+### Giriş Ekranı
+![Giriş Ekranı](screenshots/giris.png)
+
+### Kayıt Ekranı
+![Kayıt Ekranı](screenshots/kayit.png)
+
+### Laboratuvar Menüsü
+![Laboratuvar Menüsü](screenshots/laboratuvar-menusu.png)
+
+### Rezervasyon Ekranı
+![Rezervasyon Ekranı](screenshots/rezervasyon.png)
